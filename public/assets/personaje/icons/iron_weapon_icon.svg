@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="ibg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#3a4047"/>
+      <stop offset="100%" stop-color="#171a1e"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="6" fill="url(#ibg)" stroke="#8c96a0" stroke-width="2"/>
+  
+  <polygon points="48,10 54,14 26,44 20,38" fill="#cfd8e0" stroke="#1e2328" stroke-width="1.8"/>
+  <line x1="16" y1="34" x2="30" y2="48" stroke="#7d8690" stroke-width="4" stroke-linecap="round"/>
+  <line x1="21" y1="43" x2="12" y2="52" stroke="#5a3e28" stroke-width="4" stroke-linecap="round"/>
+
+</svg>

@@ -1219,9 +1219,10 @@ registerTest('Tier 1', 'F17', 'T1-F17-1', 'public/index.html <-> index.html and 
   assert.strictEqual(Buffer.compare(pubCss, rootCss), 0, 'public/css/asteria.css and root css/asteria.css must be 100% identical');
 });
 
-registerTest('Tier 1', 'F17', 'T1-F17-2', 'All 9 JavaScript modules in public/js/** and root js/** are 100% byte-for-byte identical', () => {
+registerTest('Tier 1', 'F17', 'T1-F17-2', 'All 10 JavaScript modules in public/js/** and root js/** are 100% byte-for-byte identical', () => {
   const jsFiles = [
     'js/artAssets.js',
+    'js/items.js',
     'js/avatarCanvas.js',
     'js/combatCanvas.js',
     'js/huntingCanvas.js',
@@ -1276,6 +1277,205 @@ registerTest('Tier 1', 'F17', 'T1-F17-5', 'Node HTTP server (server/index.js) se
     const indexRes = await httpGet(port, '/');
     assert.strictEqual(indexRes.statusCode, 200);
     assert.ok(indexRes.body.includes('Guerreros de la LUZ'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// --- Feature 18: 10-Layer Dynamic Paper Doll System, items.js, SVG Assets & Mochila UX ---
+registerTest('Tier 1', 'F18', 'T1-F18-1', 'Paper Doll stage has all 10 <img> layers with strict z-index 1..10 and 260x420 CSS contract', () => {
+  const env = createGameEnv();
+  const stage = env.document.getElementById('paperdoll-stage');
+  assert.ok(stage, '#paperdoll-stage must exist');
+
+  const expectedLayers = [
+    ['layer-bg', '1'],
+    ['layer-cape', '2'],
+    ['layer-base', '3'],
+    ['layer-boots', '4'],
+    ['layer-legs', '5'],
+    ['layer-chest', '6'],
+    ['layer-shoulders', '7'],
+    ['layer-helmet', '8'],
+    ['layer-weapon', '9'],
+    ['layer-shield', '10']
+  ];
+  expectedLayers.forEach(([id, z]) => {
+    const img = env.document.getElementById(id);
+    assert.ok(img, `#${id} must exist`);
+    assert.strictEqual(img.tagName, 'IMG', `#${id} must be an <img> element`);
+    assert.strictEqual(String(img.style.zIndex), z, `#${id} must have z-index ${z}`);
+  });
+
+  const css = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'asteria.css'), 'utf8');
+  assert.ok(css.includes('.paperdoll-stage') && css.includes('width: 260px') && css.includes('height: 420px'), 'CSS must style .paperdoll-stage as 260x420');
+  assert.ok(css.includes('.paperdoll-layer') && css.includes('pointer-events: none'), 'CSS must style .paperdoll-layer with pointer-events: none');
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-2', 'Base layers (bg & base) are always visible; unequipped gear layers stay hidden without broken src', () => {
+  const env = createGameEnv();
+  const bg = env.document.getElementById('layer-bg');
+  const base = env.document.getElementById('layer-base');
+  assert.strictEqual(bg.style.display, 'block');
+  assert.strictEqual(base.style.display, 'block');
+  assert.ok(bg.getAttribute('src').includes('bg_hornacina.svg'));
+  assert.ok(base.getAttribute('src').includes('base_guerrero.svg'));
+
+  env.window.desequiparObjeto('helmet');
+  const helmLayer = env.document.getElementById('layer-helmet');
+  assert.strictEqual(helmLayer.style.display, 'none', 'Unequipped helmet layer must be display: none');
+  assert.strictEqual(helmLayer.getAttribute('src'), null, 'Unequipped helmet layer must not have a broken src attribute');
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-3', 'js/items.js exposes clean Spanish schema and both complete starter sets exist in initial backpack', () => {
+  const env = createGameEnv();
+  const itemsDb = env.window.GDL_ITEMS;
+  assert.ok(itemsDb && Array.isArray(itemsDb.ITEMS) && itemsDb.ITEMS.length >= 16, 'GDL_ITEMS.ITEMS must contain both full sets');
+
+  const requiredStats = ['fuerza', 'agilidad', 'vitalidad', 'sabiduria', 'ataque', 'defensa', 'critico', 'esquiva'];
+  itemsDb.ITEMS.forEach((it) => {
+    assert.ok(it.id && it.nombre && it.slot && it.rareza && it.icono && it.stats, `Item ${it.id} missing required schema fields`);
+    requiredStats.forEach((sk) => {
+      assert.strictEqual(typeof it.stats[sk], 'number', `Item ${it.id} must define numeric stat ${sk}`);
+    });
+  });
+
+  const ironPieces = itemsDb.ITEMS.filter((i) => i.set === 'Set de Recluta de Hierro');
+  const crimsonPieces = itemsDb.ITEMS.filter((i) => i.set === 'Set de Caballero Carmesí');
+  assert.ok(ironPieces.length >= 8, 'Set de Recluta de Hierro must have at least 8 pieces');
+  assert.ok(crimsonPieces.length >= 8, 'Set de Caballero Carmesí must have at least 8 pieces');
+
+  [...ironPieces, ...crimsonPieces].forEach((piece) => {
+    assert.ok(getInventoryQty(env, piece.id) >= 1, `Initial backpack must contain ${piece.id}`);
+  });
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-4', 'equiparObjeto swaps previous gear to backpack, updates Paper Doll layer src/display, side slot icon & window.playerEquipment', () => {
+  const env = createGameEnv();
+  const state = getState(env);
+  const prevArmor = state.equipment.armor;
+  assert.ok(prevArmor, 'Starter armor should be equipped initially');
+
+  const ok = env.window.equiparObjeto('carmesi_peto');
+  assert.strictEqual(ok, true, 'equiparObjeto(carmesi_peto) must succeed');
+  assert.strictEqual(state.equipment.armor, 'carmesi_peto');
+  assert.strictEqual(env.window.playerEquipment.chest, 'carmesi_peto');
+  assert.ok(getInventoryQty(env, prevArmor) >= 1, 'Previous chest armor must be returned to backpack');
+
+  const chestLayer = env.document.getElementById('layer-chest');
+  assert.strictEqual(chestLayer.style.display, 'block');
+  assert.strictEqual(chestLayer.getAttribute('src'), 'assets/personaje/crimson_chest.svg');
+
+  const armorSlotEl = env.document.querySelector('[data-inspect-slot="armor"]');
+  assert.ok(armorSlotEl && armorSlotEl.innerHTML.includes('crimson_chest_icon.svg'), 'Lateral armor slot must display crimson chest SVG icon');
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-5', 'equiparObjeto recalculates derived stats and updates #hero-attributes-grid stat IDs immediately', () => {
+  const env = createGameEnv();
+  const before = getDerived(env);
+  env.window.equiparObjeto('carmesi_espada');
+  env.window.equiparObjeto('carmesi_peto');
+  const after = getDerived(env);
+
+  assert.ok(after.atk > before.atk, 'Equipping Crimson Runeblade must increase ATK');
+  assert.ok(after.def > before.def, 'Equipping Crimson Chest must increase DEF');
+  assert.ok(after.str > before.str, 'Equipping Crimson pieces must increase STR');
+
+  assert.strictEqual(env.document.getElementById('stat-atk').textContent, String(after.atk));
+  assert.strictEqual(env.document.getElementById('stat-def').textContent, String(after.def));
+  assert.strictEqual(env.document.getElementById('stat-str').textContent, String(after.str));
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-6', 'desequiparObjeto and single-clicking equipped lateral slot return item to backpack, hide layer and subtract stats', () => {
+  const env = createGameEnv();
+  env.window.equiparObjeto('carmesi_peto');
+  const equippedStats = getDerived(env);
+
+  const ok = env.window.desequiparObjeto('chest');
+  assert.strictEqual(ok, true);
+  assert.strictEqual(getState(env).equipment.armor, null);
+  assert.strictEqual(env.window.playerEquipment.chest, null);
+  assert.ok(getInventoryQty(env, 'carmesi_peto') >= 1);
+
+  const chestLayer = env.document.getElementById('layer-chest');
+  assert.strictEqual(chestLayer.style.display, 'none');
+  assert.strictEqual(chestLayer.getAttribute('src'), null);
+
+  const afterUnequip = getDerived(env);
+  assert.ok(afterUnequip.def < equippedStats.def, 'Unequipping chest must subtract defense');
+
+  // Single-click on equipped weapon side slot unequips it
+  const prevWeapon = getState(env).equipment.weapon;
+  const weaponSlotEl = env.document.querySelector('[data-inspect-slot="weapon"]');
+  assert.ok(weaponSlotEl, 'Weapon lateral slot must exist');
+  weaponSlotEl.click();
+  assert.strictEqual(getState(env).equipment.weapon, null, 'Clicking equipped lateral slot must unequip it');
+  assert.ok(getInventoryQty(env, prevWeapon) >= 1, 'Unequipped weapon must return to backpack');
+  assert.strictEqual(env.document.getElementById('layer-weapon').style.display, 'none');
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-7', 'Mochila single-click equips gear immediately, renders Spanish rarity borders, and ring2 preserves 12 canonical equipment keys', () => {
+  const env = createGameEnv();
+  const state = getState(env);
+
+  const swordCell = env.document.querySelector('[data-inv-item="carmesi_espada"]');
+  assert.ok(swordCell, 'carmesi_espada must be rendered in Mochila');
+  assert.ok(swordCell.className.includes('rarity-border-mitico'), 'Mythic item must carry Spanish rarity border class');
+  swordCell.click();
+
+  assert.strictEqual(state.equipment.weapon, 'carmesi_espada', 'Single-clicking equippable item in Mochila must equip it immediately');
+  assert.strictEqual(env.document.getElementById('layer-weapon').getAttribute('src'), 'assets/personaje/crimson_weapon.svg');
+  assert.strictEqual(env.document.getElementById('layer-weapon').style.display, 'block');
+
+  // Equip ring2 and confirm canonical 12-key contract remains intact
+  const okRing2 = env.window.equiparObjeto('carmesi_anillo_sello');
+  assert.strictEqual(okRing2, true);
+  assert.strictEqual(state.extraEquipment.ring2, 'carmesi_anillo_sello');
+  assert.strictEqual(env.window.playerEquipment.ring2, 'carmesi_anillo_sello');
+  assert.strictEqual(Object.keys(state.equipment).length, 12, 'state.equipment must strictly preserve 12 canonical keys');
+});
+
+registerTest('Tier 1', 'F18', 'T1-F18-8', 'All Paper Doll SVGs match 100% byte-for-byte between public/ and root and serve HTTP 200 image/svg+xml', async () => {
+  const walkSvgs = (dir, base) => {
+    let results = [];
+    fs.readdirSync(dir).forEach((entry) => {
+      const full = path.join(dir, entry);
+      const rel = path.join(base, entry);
+      if (fs.statSync(full).isDirectory()) {
+        results = results.concat(walkSvgs(full, rel));
+      } else if (entry.endsWith('.svg')) {
+        results.push(rel);
+      }
+    });
+    return results;
+  };
+
+  const pubSvgs = walkSvgs(path.join(PUBLIC_DIR, 'assets', 'personaje'), 'assets/personaje').sort();
+  const rootSvgs = walkSvgs(path.join(ROOT_DIR, 'assets', 'personaje'), 'assets/personaje').sort();
+  assert.ok(pubSvgs.length >= 34, `Expected >= 34 Paper Doll SVGs, found ${pubSvgs.length}`);
+  assert.deepStrictEqual(pubSvgs, rootSvgs, 'public/assets/personaje and root assets/personaje file lists must match');
+
+  pubSvgs.forEach((rel) => {
+    const b1 = fs.readFileSync(path.join(PUBLIC_DIR, rel));
+    const b2 = fs.readFileSync(path.join(ROOT_DIR, rel));
+    assert.strictEqual(Buffer.compare(b1, b2), 0, `${rel} must be byte-for-byte identical between public/ and root`);
+  });
+
+  const server = require(path.join(ROOT_DIR, 'server', 'index.js'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    for (const svgPath of [
+      '/assets/personaje/bg_hornacina.svg',
+      '/assets/personaje/base_guerrero.svg',
+      '/assets/personaje/crimson_chest.svg',
+      '/assets/personaje/icons/crimson_weapon_icon.svg'
+    ]) {
+      const res = await httpGet(port, svgPath);
+      assert.strictEqual(res.statusCode, 200, `${svgPath} must return HTTP 200`);
+      assert.ok(String(res.headers['content-type'] || '').includes('image/svg+xml'), `${svgPath} must have image/svg+xml content-type`);
+      assert.ok(res.body.includes('<svg'), `${svgPath} body must contain valid SVG markup`);
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

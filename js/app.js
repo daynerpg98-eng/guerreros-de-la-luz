@@ -22,6 +22,7 @@ window.GDL_APP = (function () {
 
   const STORAGE_KEY = 'guerreros_de_la_luz_asteria_v3';
   const ART = window.GDL_ART;
+  const ITEMS_DB = window.GDL_ITEMS || null;
   const UI = window.GDL_UI;
   const VIEWS = window.GDL_MAIN_VIEWS;
   const MODALS = window.GDL_SPECIAL_MODALS;
@@ -105,6 +106,9 @@ window.GDL_APP = (function () {
         belt: null,
         boots: null
       },
+      extraEquipment: {
+        ring2: null
+      },
       belt: [
         'elixir_vida_menor',
         'elixir_vida_mayor',
@@ -134,7 +138,10 @@ window.GDL_APP = (function () {
         { itemId: 'chispa_celestial', qty: 1 },
         { itemId: 'llave_cerrajero', qty: 1 },
         { itemId: 'cofre_forjado', qty: 1 },
-        { itemId: 'anillo_anti_xp', qty: 1 }
+        { itemId: 'anillo_anti_xp', qty: 1 },
+        ...(ITEMS_DB && Array.isArray(ITEMS_DB.ITEMS)
+          ? ITEMS_DB.ITEMS.map((it) => ({ itemId: it.id, qty: 1 }))
+          : [])
       ],
       professions: {
         mineria: { level: 1, xp: 10 },
@@ -306,6 +313,9 @@ window.GDL_APP = (function () {
       merged.belt = [...merged.combatBelt];
     }
     merged.combatBelt = merged.belt;
+    merged.extraEquipment = isPlainObject(merged.extraEquipment)
+      ? Object.assign({ ring2: null }, merged.extraEquipment)
+      : { ring2: null };
     merged.ui.activeView = merged.ui.centerView || 'location';
     return merged;
   }
@@ -395,9 +405,24 @@ window.GDL_APP = (function () {
       bonusMp: 0
     };
 
+    const STAT_KEY_MAP = {
+      fuerza: 'str',
+      agilidad: 'agi',
+      vitalidad: 'vit',
+      sabiduria: 'wis',
+      ataque: 'atk',
+      defensa: 'def',
+      critico: 'crit',
+      esquiva: 'dodge',
+      salud: 'hp',
+      mana: 'mp'
+    };
+
     const addStatMap = (statObj, mult = 1) => {
       if (!statObj) return;
-      Object.entries(statObj).forEach(([k, val]) => {
+      Object.entries(statObj).forEach(([rawKey, val]) => {
+        if (typeof val !== 'number' || Number.isNaN(val)) return;
+        const k = STAT_KEY_MAP[rawKey] || rawKey;
         const v = Math.round(val * mult);
         if (k === 'mp' || k === 'maxMp') s.bonusMp += v;
         else if (k === 'hp' || k === 'maxHp') s.bonusHp += v;
@@ -409,7 +434,7 @@ window.GDL_APP = (function () {
     const fac = ART.FACTIONS[h.faction || 'ogriy'];
     if (fac && fac.stats) addStatMap(fac.stats);
 
-    // 2. 12 Equipped Artifacts + Socketed Legendary Runes (respecting Durability & Неслом)
+    // 2. 12 Equipped Artifacts + Extra Ring2 + Socketed Legendary Runes (respecting Durability & Неслом)
     const isUnbreak = Boolean(h.unbreakable || h.unbreakableBuff);
     Object.entries(state.equipment || {}).forEach(([slot, itemId]) => {
       if (!itemId) return;
@@ -426,6 +451,12 @@ window.GDL_APP = (function () {
         addStatMap(runeIt.runeStats);
       }
     });
+    if (state.extraEquipment && state.extraEquipment.ring2) {
+      const ring2It = ART.ARTIFACTS[state.extraEquipment.ring2];
+      if (ring2It && ring2It.stats) {
+        addStatMap(ring2It.stats);
+      }
+    }
 
     // 3. Active Mount
     if (state.mounts && state.mounts.active) {
@@ -578,6 +609,127 @@ window.GDL_APP = (function () {
     if (idx === -1 || state.inventory[idx].qty < qty) return false;
     state.inventory[idx].qty -= qty;
     if (state.inventory[idx].qty <= 0) state.inventory.splice(idx, 1);
+    return true;
+  }
+
+  /* ------------------------------------------------------------------------
+     PAPER DOLL EQUIPMENT SYSTEM (equiparObjeto / desequiparObjeto / Globals)
+     ------------------------------------------------------------------------ */
+  const playerEquipmentMirror = {
+    helmet: null,
+    shoulders: null,
+    chest: null,
+    legs: null,
+    boots: null,
+    weapon: null,
+    shield: null,
+    cape: null,
+    amulet: null,
+    ring1: null,
+    ring2: null,
+    belt: null
+  };
+
+  function resolveCanonicalSlot(slot) {
+    if (!slot) return null;
+    if (ITEMS_DB && ITEMS_DB.SLOT_TO_CANONICAL && ITEMS_DB.SLOT_TO_CANONICAL[slot]) {
+      return ITEMS_DB.SLOT_TO_CANONICAL[slot];
+    }
+    return slot;
+  }
+
+  function syncPaperDollGlobals() {
+    const eq = state.equipment || {};
+    const extra = state.extraEquipment || {};
+    playerEquipmentMirror.helmet = eq.helm || null;
+    playerEquipmentMirror.shoulders = eq.pauldrons || null;
+    playerEquipmentMirror.chest = eq.armor || null;
+    playerEquipmentMirror.legs = eq.cuisses || null;
+    playerEquipmentMirror.boots = eq.boots || null;
+    playerEquipmentMirror.weapon = eq.weapon || null;
+    playerEquipmentMirror.shield = eq.shield || null;
+    playerEquipmentMirror.cape = eq.cloak || null;
+    playerEquipmentMirror.amulet = eq.amulet || null;
+    playerEquipmentMirror.ring1 = eq.ring || null;
+    playerEquipmentMirror.ring2 = extra.ring2 || null;
+    playerEquipmentMirror.belt = eq.belt || null;
+    window.playerEquipment = playerEquipmentMirror;
+    window.inventory = state.inventory;
+  }
+
+  function equiparObjeto(itemId) {
+    const it = (ITEMS_DB && ITEMS_DB.getItem(itemId)) || ART.ARTIFACTS[itemId];
+    if (!it) return false;
+    const rawSlot = it.paperDollSlot || it.slot;
+    const canonSlot = resolveCanonicalSlot(rawSlot);
+    if (!canonSlot) return false;
+
+    const isRing2 = canonSlot === 'ring2';
+    if (!isRing2 && state.equipment[canonSlot] === undefined) return false;
+
+    if (it.minLevel && state.hero.level < it.minLevel) {
+      CHAT.addSystemMessage(`Necesitas Nivel ${it.minLevel} para equipar ${it.name || it.nombre}.`);
+      return false;
+    }
+
+    if (!removeItem(itemId, 1)) return false;
+
+    if (isRing2) {
+      if (!state.extraEquipment) state.extraEquipment = { ring2: null };
+      const prev = state.extraEquipment.ring2;
+      if (prev) addItem(prev, 1);
+      state.extraEquipment.ring2 = itemId;
+    } else {
+      const prev = state.equipment[canonSlot];
+      if (prev) addItem(prev, 1);
+      state.equipment[canonSlot] = itemId;
+      const maxDur = it.maxDurability || 60;
+      if (!state.equipmentDurability) state.equipmentDurability = {};
+      state.equipmentDurability[canonSlot] = maxDur;
+      if (itemId === 'anillo_anti_xp') {
+        state.hero.antiXp = true;
+        state.hero.antiXpActive = true;
+      }
+    }
+
+    recalcVitals(false);
+    syncPaperDollGlobals();
+    UI.AudioFX.strike();
+    CHAT.addSystemMessage(`⚔️ Equipaste ${it.name || it.nombre} en [${rawSlot}].`);
+    saveState();
+    renderAll();
+    return true;
+  }
+
+  function desequiparObjeto(slot) {
+    if (!slot) return false;
+    const canonSlot = resolveCanonicalSlot(slot);
+    if (!canonSlot) return false;
+
+    let itemId = null;
+    if (canonSlot === 'ring2') {
+      if (!state.extraEquipment || !state.extraEquipment.ring2) return false;
+      itemId = state.extraEquipment.ring2;
+      state.extraEquipment.ring2 = null;
+    } else {
+      if (!state.equipment || !state.equipment[canonSlot]) return false;
+      itemId = state.equipment[canonSlot];
+      state.equipment[canonSlot] = null;
+    }
+
+    const it = ART.ARTIFACTS[itemId] || (ITEMS_DB && ITEMS_DB.getItem(itemId));
+    addItem(itemId, 1);
+    if (itemId === 'anillo_anti_xp') {
+      state.hero.antiXp = false;
+      state.hero.antiXpActive = false;
+    }
+
+    recalcVitals(false);
+    syncPaperDollGlobals();
+    UI.AudioFX.coin();
+    CHAT.addSystemMessage(`📤 Desequipaste ${it ? it.name || it.nombre : itemId} de la ranura [${slot}].`);
+    saveState();
+    renderAll();
     return true;
   }
 
@@ -877,26 +1029,24 @@ window.GDL_APP = (function () {
       }
     },
 
+    equiparObjeto(itemId) {
+      return equiparObjeto(itemId);
+    },
+
+    equipItem(itemId) {
+      return equiparObjeto(itemId);
+    },
+
+    desequiparObjeto(slot) {
+      return desequiparObjeto(slot);
+    },
+
     unequipSlot(slot) {
-      if (!slot || !state.equipment[slot]) return false;
-      const itemId = state.equipment[slot];
-      const it = ART.ARTIFACTS[itemId];
-      state.equipment[slot] = null;
-      addItem(itemId, 1);
-      if (itemId === 'anillo_anti_xp') {
-        state.hero.antiXp = false;
-        state.hero.antiXpActive = false;
-      }
-      recalcVitals(false);
-      UI.AudioFX.coin();
-      CHAT.addSystemMessage(`📤 Desequipaste ${it ? it.name : itemId} de la ranura [${slot}].`);
-      saveState();
-      renderAll();
-      return true;
+      return desequiparObjeto(slot);
     },
 
     unequipItem(slot) {
-      return actions.unequipSlot(slot);
+      return desequiparObjeto(slot);
     },
 
     repairAllEquipment(targetSlot) {
@@ -1070,26 +1220,9 @@ window.GDL_APP = (function () {
         return;
       }
 
-      if (state.equipment[it.slot] !== undefined) {
-        if (it.minLevel && state.hero.level < it.minLevel) {
-          CHAT.addSystemMessage(`Necesitas Nivel ${it.minLevel} para equipar ${it.name}.`);
-          return;
-        }
-        if (!removeItem(itemId, 1)) return;
-        const prev = state.equipment[it.slot];
-        if (prev) addItem(prev, 1);
-        state.equipment[it.slot] = itemId;
-        const maxDur = it.maxDurability || 60;
-        state.equipmentDurability[it.slot] = maxDur;
-        if (itemId === 'anillo_anti_xp') {
-          state.hero.antiXp = true;
-          state.hero.antiXpActive = true;
-        }
-        recalcVitals(false);
-        UI.AudioFX.strike();
-        CHAT.addSystemMessage(`⚔️ Equipaste ${it.name} en [${it.slot}].`);
-        saveState();
-        renderAll();
+      const canonSlot = resolveCanonicalSlot(it.paperDollSlot || it.slot);
+      if (canonSlot === 'ring2' || (canonSlot && state.equipment[canonSlot] !== undefined)) {
+        equiparObjeto(itemId);
       }
     },
 
@@ -2825,6 +2958,7 @@ window.GDL_APP = (function () {
 
   function renderAll() {
     recalcVitals(false);
+    syncPaperDollGlobals();
     const derived = computeDerivedStats();
     UI.renderTopHeader(state);
     UI.renderHeroLeftPanel(state, derived, actions);
@@ -2980,6 +3114,10 @@ window.GDL_APP = (function () {
     renderAll();
   }
 
+  window.equiparObjeto = equiparObjeto;
+  window.desequiparObjeto = desequiparObjeto;
+  syncPaperDollGlobals();
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
   } else {
@@ -2994,6 +3132,8 @@ window.GDL_APP = (function () {
     getCombatState: () => combatState,
     computeDerivedStats,
     recalcVitals,
+    equiparObjeto,
+    desequiparObjeto,
     saveState,
     loadState,
     renderAll,

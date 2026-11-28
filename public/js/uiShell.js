@@ -14,6 +14,157 @@ window.GDL_UI = (function () {
   const ART = window.GDL_ART;
 
   /* ------------------------------------------------------------------------
+     PAPER DOLL 10-LAYER RENDERER, ICON/STAT HELPERS & FLOATING TOOLTIP
+     ------------------------------------------------------------------------ */
+  const STAT_LABELS_ES = {
+    str: 'Fuerza',
+    fuerza: 'Fuerza',
+    agi: 'Agilidad',
+    agilidad: 'Agilidad',
+    vit: 'Vitalidad',
+    vitalidad: 'Vitalidad',
+    wis: 'Sabiduría',
+    sabiduria: 'Sabiduría',
+    atk: 'Ataque',
+    ataque: 'Ataque',
+    def: 'Defensa',
+    defensa: 'Defensa',
+    crit: 'Crítico',
+    critico: 'Crítico',
+    dodge: 'Esquiva',
+    esquiva: 'Esquiva',
+    hp: 'Salud',
+    maxHp: 'Salud',
+    salud: 'Salud',
+    mp: 'Maná',
+    maxMp: 'Maná',
+    mana: 'Maná'
+  };
+
+  function formatStatsLine(statsObj) {
+    if (!statsObj) return '';
+    return Object.entries(statsObj)
+      .filter(([, v]) => typeof v === 'number' && v !== 0)
+      .map(([k, v]) => {
+        const label = STAT_LABELS_ES[k] || k.toUpperCase();
+        const suffix = k === 'crit' || k === 'critico' || k === 'dodge' || k === 'esquiva' ? '%' : '';
+        return `${v > 0 ? '+' : ''}${v}${suffix} ${label}`;
+      })
+      .join(' • ');
+  }
+
+  function getRarityBorderClass(it) {
+    if (!it) return '';
+    const itemsDb = window.GDL_ITEMS;
+    const raw = it.rareza || it.rarity || 'common';
+    const normEs = itemsDb ? itemsDb.normalizeRarity(raw) : String(raw).toLowerCase();
+    const classes = [`rarity-border-${normEs}`];
+    if (it.rarity && it.rarity !== normEs) {
+      classes.push(`rarity-border-${it.rarity}`);
+    }
+    if (it.rareza && it.rareza !== normEs) {
+      classes.push(`rarity-border-${it.rareza}`);
+    }
+    return classes.join(' ');
+  }
+
+  function renderItemIconHtml(it, imgClass, fallbackEmoji) {
+    if (it && it.icono && (it.icono.includes('/') || it.icono.startsWith('data:image/'))) {
+      const safeAlt = String(it.name || it.nombre || '').replace(/"/g, '&quot;');
+      return `<img class="${imgClass}" src="${it.icono}" alt="${safeAlt}" />`;
+    }
+    return it ? it.icon : fallbackEmoji || '📦';
+  }
+
+  function positionTooltip(tt, evt) {
+    if (!tt || !evt) return;
+    const x = (evt.clientX || 0) + 14;
+    const y = (evt.clientY || 0) + 14;
+    const maxX = (window.innerWidth || 1280) - 285;
+    const maxY = (window.innerHeight || 800) - 180;
+    tt.style.left = `${Math.max(8, Math.min(x, maxX))}px`;
+    tt.style.top = `${Math.max(8, Math.min(y, maxY))}px`;
+  }
+
+  function showItemTooltip(it, hintText, evt) {
+    const tt = document.getElementById('gdl-item-tooltip');
+    if (!tt || !it) return;
+    const statsText = formatStatsLine(it.stats || it.runeStats || it.crystalStats);
+    const rarityLabel = it.rareza || it.rarity || 'común';
+    tt.innerHTML = `
+      <div class="gdl-tt-title">${it.name || it.nombre}</div>
+      <div class="gdl-tt-rarity">${rarityLabel}${it.set ? ' • ' + it.set : ''}</div>
+      ${statsText ? `<div class="gdl-tt-stats">${statsText}</div>` : ''}
+      ${it.desc ? `<div class="gdl-tt-desc">${it.desc}</div>` : ''}
+      ${hintText ? `<div class="gdl-tt-hint">${hintText}</div>` : ''}
+    `;
+    tt.classList.remove('hidden');
+    positionTooltip(tt, evt);
+  }
+
+  function hideItemTooltip() {
+    const tt = document.getElementById('gdl-item-tooltip');
+    if (tt) tt.classList.add('hidden');
+  }
+
+  function bindItemTooltip(el, it, hintText) {
+    if (!el || !it) return;
+    el.addEventListener('mouseenter', (evt) => showItemTooltip(it, hintText, evt));
+    el.addEventListener('mousemove', (evt) => {
+      const tt = document.getElementById('gdl-item-tooltip');
+      if (tt && !tt.classList.contains('hidden')) positionTooltip(tt, evt);
+    });
+    el.addEventListener('mouseleave', hideItemTooltip);
+  }
+
+  function renderPaperDollLayers(state) {
+    const itemsDb = window.GDL_ITEMS;
+    const bgImg = document.getElementById('layer-bg');
+    const baseImg = document.getElementById('layer-base');
+    const bgSrc = (itemsDb && itemsDb.BASE_LAYERS && itemsDb.BASE_LAYERS.bg) || 'assets/personaje/bg_hornacina.svg';
+    const baseSrc = (itemsDb && itemsDb.BASE_LAYERS && itemsDb.BASE_LAYERS.base) || 'assets/personaje/base_guerrero.svg';
+
+    if (bgImg) {
+      bgImg.setAttribute('src', bgSrc);
+      bgImg.src = bgSrc;
+      bgImg.style.display = 'block';
+    }
+    if (baseImg) {
+      baseImg.setAttribute('src', baseSrc);
+      baseImg.src = baseSrc;
+      baseImg.style.display = 'block';
+    }
+
+    const gearLayers = [
+      { canonSlot: 'cloak', layerId: 'layer-cape' },
+      { canonSlot: 'boots', layerId: 'layer-boots' },
+      { canonSlot: 'cuisses', layerId: 'layer-legs' },
+      { canonSlot: 'armor', layerId: 'layer-chest' },
+      { canonSlot: 'pauldrons', layerId: 'layer-shoulders' },
+      { canonSlot: 'helm', layerId: 'layer-helmet' },
+      { canonSlot: 'weapon', layerId: 'layer-weapon' },
+      { canonSlot: 'shield', layerId: 'layer-shield' }
+    ];
+
+    gearLayers.forEach(({ canonSlot, layerId }) => {
+      const img = document.getElementById(layerId);
+      if (!img) return;
+      const itemId = state && state.equipment ? state.equipment[canonSlot] : null;
+      const capaVisual = itemId && itemsDb ? itemsDb.getCapaVisual(itemId, canonSlot) : null;
+      if (itemId && capaVisual) {
+        const it = ART.ARTIFACTS[itemId];
+        img.setAttribute('src', capaVisual);
+        img.src = capaVisual;
+        if (it) img.setAttribute('alt', it.name || it.nombre || layerId);
+        img.style.display = 'block';
+      } else {
+        img.removeAttribute('src');
+        img.style.display = 'none';
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------------
      OPTIONAL & MUTEABLE WEB AUDIO API FANTASY SYNTHESIZER
      ------------------------------------------------------------------------ */
   const AudioFX = {
@@ -201,8 +352,9 @@ window.GDL_UI = (function () {
       });
     }
 
-    // Draw dynamic HTML5 Canvas Avatar
+    // Draw legacy hidden HTML5 Canvas Avatar (preserves T1-F02-5 contract) & 10-Layer Paper Doll
     window.GDL_AVATAR.drawHeroAvatar('gdl-hero-avatar-canvas', state);
+    renderPaperDollLayers(state);
 
     // 12 Equipment Slots (6 Left, 6 Right)
     const leftSlots = [
@@ -239,19 +391,22 @@ window.GDL_UI = (function () {
           const durPct = durObj ? Math.max(0, Math.min(100, Math.round((durObj.cur / Math.max(1, durObj.max)) * 100))) : 100;
           const runeId = state.equipmentRunes && state.equipmentRunes[s.slot];
           const runeObj = runeId ? ART.ARTIFACTS[runeId] : null;
+          const statsPreview = it && it.stats ? formatStatsLine(it.stats) : '';
+          const rarityClasses = it ? `equipped ${getRarityBorderClass(it)}` : '';
+          const iconHtml = renderItemIconHtml(it, 'rg-icon-img', s.icon);
 
           return `
-            <div class="ragdoll-slot ${it ? 'equipped rarity-border-' + it.rarity : ''}" data-inspect-slot="${
+            <div class="ragdoll-slot ${rarityClasses}" data-inspect-slot="${
             s.slot
           }" title="${
             it
-              ? `${it.name} (Durabilidad: ${durObj.cur}/${durObj.max})${
+              ? `${it.name}${statsPreview ? ' (' + statsPreview + ')' : ''} [Durabilidad: ${durObj.cur}/${durObj.max}]${
                   runeObj ? ' • Runa: ' + runeObj.name : ''
-                } — Clic: Inspeccionar / Doble clic: Desequipar`
+                } — Clic para desequipar`
               : s.label + ' (Vacío)'
           }">
               ${runeObj ? `<span class="rg-rune-dot" title="${runeObj.name}">${runeObj.icon}</span>` : ''}
-              <span class="rg-icon">${it ? it.icon : s.icon}</span>
+              <span class="rg-icon">${iconHtml}</span>
               <span class="rg-label">${it ? it.name : s.label}</span>
               ${
                 it && durObj
@@ -315,7 +470,7 @@ window.GDL_UI = (function () {
         <div class="attr-row">
           <span class="attr-label">${a.label}</span>
           <div class="attr-val-wrap">
-            <span class="attr-val">${derivedStats[a.key]}</span>
+            <span class="attr-val" id="stat-${a.key}">${derivedStats[a.key]}</span>
             ${
               h.unspentPoints > 0
                 ? `<button class="btn-plus-stat" data-add-stat="${a.key}">+</button>`
@@ -328,10 +483,10 @@ window.GDL_UI = (function () {
       .join('');
 
     const derivedHtml = `
-      <div class="attr-row"><span class="attr-label">Ataque Total</span><span class="attr-val gold">${derivedStats.atk}</span></div>
-      <div class="attr-row"><span class="attr-label">Defensa Total</span><span class="attr-val cyan">${derivedStats.def}</span></div>
-      <div class="attr-row"><span class="attr-label">Crítico Solar</span><span class="attr-val green">${derivedStats.crit}%</span></div>
-      <div class="attr-row"><span class="attr-label">Esquiva / Estilo</span><span class="attr-val gold">${derivedStats.dodge || 0}%</span></div>
+      <div class="attr-row"><span class="attr-label">Ataque Total</span><span class="attr-val gold" id="stat-atk">${derivedStats.atk}</span></div>
+      <div class="attr-row"><span class="attr-label">Defensa Total</span><span class="attr-val cyan" id="stat-def">${derivedStats.def}</span></div>
+      <div class="attr-row"><span class="attr-label">Crítico Solar</span><span class="attr-val green" id="stat-crit">${derivedStats.crit}%</span></div>
+      <div class="attr-row"><span class="attr-label">Esquiva / Estilo</span><span class="attr-val gold" id="stat-dodge">${derivedStats.dodge || 0}%</span></div>
     `;
 
     document.getElementById('hero-attributes-grid').innerHTML = attrsHtml + derivedHtml;
@@ -350,22 +505,19 @@ window.GDL_UI = (function () {
       });
     });
 
-    // Bind inspecting & double-click unequipping equipped slots
+    // Bind floating tooltip & single-click unequip on equipped side slots
     document.querySelectorAll('[data-inspect-slot]').forEach((el) => {
+      const slot = el.getAttribute('data-inspect-slot');
+      const id = state.equipment[slot];
+      const it = id ? ART.ARTIFACTS[id] : null;
+      if (it) {
+        bindItemTooltip(el, it, '🖱️ Clic para desequipar y devolver a la mochila');
+      }
       el.addEventListener('click', () => {
-        const slot = el.getAttribute('data-inspect-slot');
-        const id = state.equipment[slot];
-        if (id) {
-          state.ui.selectedItem = id;
-          state.ui.selectedSlot = slot;
-          state.ui.rightTab = 'bag';
-          renderRightDock(state, actions);
-        }
-      });
-      el.addEventListener('dblclick', () => {
-        const slot = el.getAttribute('data-inspect-slot');
         if (state.equipment[slot]) {
-          actions.unequipSlot(slot);
+          hideItemTooltip();
+          if (actions.desequiparObjeto) actions.desequiparObjeto(slot);
+          else actions.unequipSlot(slot);
         }
       });
     });
@@ -418,11 +570,20 @@ window.GDL_UI = (function () {
       const it = entry ? ART.ARTIFACTS[entry.itemId] : null;
       if (it) {
         const isSel = state.ui.selectedItem === it.id;
+        const rarityCls = getRarityBorderClass(it);
+        const iconHtml = renderItemIconHtml(it, 'inv-icon-img', '📦');
+        const statsPreview = it.stats ? formatStatsLine(it.stats) : '';
+        const isGear =
+          it.category === 'gear' ||
+          it.slot === 'ring2' ||
+          (state.equipment && state.equipment[it.slot] !== undefined);
         cellsHtml.push(`
-          <div class="inv-slot rarity-border-${it.rarity} ${isSel ? 'selected' : ''}" data-inv-item="${
+          <div class="inv-slot ${rarityCls} ${isSel ? 'selected' : ''}" data-inv-item="${
           it.id
-        }" title="${it.name} (x${entry.qty})">
-            <span class="inv-icon">${it.icon}</span>
+        }" title="${it.name} (x${entry.qty})${statsPreview ? ' — ' + statsPreview : ''}${
+          isGear ? ' — Clic para equipar' : ''
+        }">
+            <span class="inv-icon">${iconHtml}</span>
             <span class="inv-qty">x${entry.qty}</span>
           </div>
         `);
@@ -466,21 +627,11 @@ window.GDL_UI = (function () {
 
       let statsLine = 'Material / Herramienta de Profesión';
       if (selItem.stats) {
-        statsLine = Object.entries(selItem.stats)
-          .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
-          .join(' • ');
+        statsLine = formatStatsLine(selItem.stats) || statsLine;
       } else if (selItem.runeStats) {
-        statsLine =
-          'Runa: ' +
-          Object.entries(selItem.runeStats)
-            .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
-            .join(' • ');
+        statsLine = 'Runa: ' + formatStatsLine(selItem.runeStats);
       } else if (selItem.crystalStats) {
-        statsLine =
-          'Cristal Mascota: ' +
-          Object.entries(selItem.crystalStats)
-            .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
-            .join(' • ');
+        statsLine = 'Cristal Mascota: ' + formatStatsLine(selItem.crystalStats);
       } else if (selItem.healHp || selItem.healMp || selItem.directEnemyDmg) {
         statsLine = `Salud/Maná: +${selItem.healHp || 0} HP / +${selItem.healMp || 0} MP${
           selItem.directEnemyDmg ? ` • Daño: ${selItem.directEnemyDmg}` : ''
@@ -488,7 +639,7 @@ window.GDL_UI = (function () {
       }
 
       inspectorHtml = `
-        <div class="item-detail-card rarity-border-${selItem.rarity}">
+        <div class="item-detail-card ${getRarityBorderClass(selItem)}">
           <div class="idc-header">
             <span class="idc-title">${selItem.icon} ${selItem.name}</span>
             <span class="idc-price">${ART.formatCurrencyBadge(Math.floor(selItem.price * 0.5))}</span>
@@ -592,17 +743,35 @@ window.GDL_UI = (function () {
       axpBtn.addEventListener('click', () => actions.toggleAntiXp());
     }
 
-    // Inventory cell click / double-click
+    // Inventory cell tooltip, single-click equip (for gear) & double-click use
     container.querySelectorAll('[data-inv-item]').forEach((cell) => {
+      const itemId = cell.getAttribute('data-inv-item');
+      const it = ART.ARTIFACTS[itemId];
+      const isGear =
+        it &&
+        (it.category === 'gear' ||
+          it.slot === 'ring2' ||
+          (state.equipment && state.equipment[it.slot] !== undefined));
+      if (it) {
+        bindItemTooltip(
+          cell,
+          it,
+          isGear ? '🖱️ Clic para equipar inmediatamente' : '🖱️ Clic para inspeccionar • Doble clic para usar'
+        );
+      }
       cell.addEventListener('click', () => {
-        state.ui.selectedItem = cell.getAttribute('data-inv-item');
-        renderRightInventoryBag(container, state, actions);
+        state.ui.selectedItem = itemId;
+        if (isGear) {
+          hideItemTooltip();
+          if (actions.equiparObjeto) actions.equiparObjeto(itemId);
+          else actions.useItem(itemId);
+        } else {
+          renderRightInventoryBag(container, state, actions);
+        }
       });
       cell.addEventListener('dblclick', () => {
-        const itemId = cell.getAttribute('data-inv-item');
-        const it = ART.ARTIFACTS[itemId];
         if (it && it.slot === 'chest') actions.openLockedChest(itemId);
-        else actions.useItem(itemId);
+        else if (!isGear) actions.useItem(itemId);
       });
     });
 
@@ -736,6 +905,7 @@ window.GDL_UI = (function () {
     AudioFX,
     renderTopHeader,
     renderHeroLeftPanel,
+    renderPaperDollLayers,
     renderRightDock
   };
 })();

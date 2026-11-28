@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="ironShG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c4cdd6"/>
+      <stop offset="50%" stop-color="#6e7782"/>
+      <stop offset="100%" stop-color="#2d3339"/>
+    </linearGradient>
+  </defs>
+  <!-- Left pauldron -->
+  <path d="M64,142 C66,118 88,112 106,122 L98,154 C82,158 68,154 64,142 Z" fill="url(#ironShG)" stroke="#1b1f24" stroke-width="1.8"/>
+  <!-- Right pauldron -->
+  <path d="M196,142 C194,118 172,112 154,122 L162,154 C178,158 192,154 196,142 Z" fill="url(#ironShG)" stroke="#1b1f24" stroke-width="1.8"/>
+  <!-- Steel bracers -->
+  <path d="M58,196 L75,200 L72,226 L56,222 Z" fill="url(#ironShG)" stroke="#1b1f24" stroke-width="1.5"/>
+  <path d="M185,200 L201,196 L198,222 L182,226 Z" fill="url(#ironShG)" stroke="#1b1f24" stroke-width="1.5"/>
+</svg>

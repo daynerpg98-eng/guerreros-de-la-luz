@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimShG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d42b3b"/>
+      <stop offset="55%" stop-color="#75111b"/>
+      <stop offset="100%" stop-color="#2c060a"/>
+    </linearGradient>
+  </defs>
+  <!-- Left spiked crimson pauldron -->
+  <path d="M56,144 C58,116 84,106 108,120 L100,158 C80,162 64,158 56,144 Z" fill="url(#crimShG)" stroke="#f0c75e" stroke-width="2"/>
+  <polygon points="62,124 48,112 72,116" fill="#e4b952" stroke="#3b1d08" stroke-width="1"/>
+  <!-- Right spiked crimson pauldron -->
+  <path d="M204,144 C202,116 176,106 152,120 L160,158 C180,162 196,158 204,144 Z" fill="url(#crimShG)" stroke="#f0c75e" stroke-width="2"/>
+  <polygon points="198,124 212,112 188,116" fill="#e4b952" stroke="#3b1d08" stroke-width="1"/>
+  <!-- Crimson & gold gauntlets -->
+  <path d="M56,194 L76,199 L73,228 L55,224 Z" fill="url(#crimShG)" stroke="#f0c75e" stroke-width="1.6"/>
+  <path d="M184,199 L204,194 L201,224 L183,228 Z" fill="url(#crimShG)" stroke="#f0c75e" stroke-width="1.6"/>
+</svg>

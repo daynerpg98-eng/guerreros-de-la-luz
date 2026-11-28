@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimCapeG" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9e1925"/>
+      <stop offset="55%" stop-color="#630d16"/>
+      <stop offset="100%" stop-color="#2a0509"/>
+    </linearGradient>
+  </defs>
+  <path d="M78,124 L182,124 L208,368 L170,352 L130,374 L90,352 L52,368 Z" fill="url(#crimCapeG)" stroke="#260508" stroke-width="2"/>
+  <!-- Gold embroidered trim -->
+  <path d="M58,360 L90,345 L130,366 L170,345 L202,360" fill="none" stroke="#e4b952" stroke-width="2.4"/>
+  <path d="M96,130 L80,342 M130,130 L130,358 M164,130 L180,342" stroke="#cc3342" stroke-width="1.2" opacity="0.4"/>
+</svg>

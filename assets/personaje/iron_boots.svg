@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="steelG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#aeb7c0"/>
+      <stop offset="45%" stop-color="#6b747e"/>
+      <stop offset="100%" stop-color="#32383e"/>
+    </linearGradient>
+  </defs>
+  <!-- Left greave & sabaton -->
+  <path d="M97,308 L126,308 L125,374 L90,386 L88,370 L97,358 Z" fill="url(#steelG)" stroke="#1d2125" stroke-width="1.8"/>
+  <path d="M98,324 H125 M97,344 H125 M94,366 H124" stroke="#d0d8e0" stroke-width="1" opacity="0.6"/>
+  <!-- Right greave & sabaton -->
+  <path d="M134,308 L163,308 L163,358 L172,370 L170,386 L135,374 Z" fill="url(#steelG)" stroke="#1d2125" stroke-width="1.8"/>
+  <path d="M135,324 H162 M135,344 H163 M136,366 H166" stroke="#d0d8e0" stroke-width="1" opacity="0.6"/>
+</svg>

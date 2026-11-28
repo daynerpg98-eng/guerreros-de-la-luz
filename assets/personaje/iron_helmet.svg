@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="ironHelmG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#cfd8e0"/>
+      <stop offset="50%" stop-color="#707984"/>
+      <stop offset="100%" stop-color="#2a3036"/>
+    </linearGradient>
+  </defs>
+  <path d="M107,88 C106,56 118,48 130,48 C142,48 154,56 153,88 L149,106 L138,104 L138,88 L122,88 L122,104 L111,106 Z" fill="url(#ironHelmG)" stroke="#1a1e22" stroke-width="1.8"/>
+  <!-- Nasal guard & brow ridge -->
+  <path d="M108,76 Q130,70 152,76" fill="none" stroke="#e2eaf2" stroke-width="1.6"/>
+  <rect x="128" y="74" width="4" height="22" rx="1" fill="#a8b2bc" stroke="#22272c" stroke-width="0.9"/>
+</svg>

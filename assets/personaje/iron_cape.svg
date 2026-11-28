@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="ironCapeG" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4e555d"/>
+      <stop offset="60%" stop-color="#30353b"/>
+      <stop offset="100%" stop-color="#191c20"/>
+    </linearGradient>
+  </defs>
+  <path d="M84,126 L176,126 L198,354 L166,342 L130,360 L94,342 L62,354 Z" fill="url(#ironCapeG)" stroke="#16181c" stroke-width="2"/>
+  <path d="M98,130 L86,338 M130,130 L130,350 M162,130 L174,338" stroke="#6d7680" stroke-width="1.2" opacity="0.35"/>
+</svg>

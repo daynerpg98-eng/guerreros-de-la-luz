@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="skinTone" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#deb592"/>
+      <stop offset="60%" stop-color="#be8e6b"/>
+      <stop offset="100%" stop-color="#8b6245"/>
+    </linearGradient>
+    <linearGradient id="tunicDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3c342e"/>
+      <stop offset="55%" stop-color="#26201c"/>
+      <stop offset="100%" stop-color="#171311"/>
+    </linearGradient>
+    <linearGradient id="pantsDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2b2520"/>
+      <stop offset="100%" stop-color="#151210"/>
+    </linearGradient>
+    <linearGradient id="hairDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38281e"/>
+      <stop offset="100%" stop-color="#18100c"/>
+    </linearGradient>
+  </defs>
+  <!-- Ground shadow -->
+  <ellipse cx="130" cy="388" rx="54" ry="9" fill="#000" opacity="0.55"/>
+  <!-- Legs & basic leather wraps -->
+  <path d="M98,224 L126,224 L124,326 L100,326 Z" fill="url(#pantsDark)" stroke="#110e0c" stroke-width="1.5"/>
+  <path d="M134,224 L162,224 L160,326 L136,326 Z" fill="url(#pantsDark)" stroke="#110e0c" stroke-width="1.5"/>
+  <!-- Bare/wrapped feet -->
+  <path d="M100,322 L123,322 L122,374 L92,384 L90,374 Z" fill="#3a2c22" stroke="#18110c" stroke-width="1.4"/>
+  <path d="M137,322 L160,322 L170,374 L168,384 L138,374 Z" fill="#3a2c22" stroke="#18110c" stroke-width="1.4"/>
+  <!-- Left Arm (holds weapon) -->
+  <path d="M88,128 C72,140 62,172 58,222 L73,225 C78,184 86,158 96,144 Z" fill="url(#tunicDark)" stroke="#15110e" stroke-width="1.4"/>
+  <path d="M58,218 L73,222 L71,240 L55,238 Z" fill="url(#skinTone)" stroke="#5c3e2a" stroke-width="1.2"/>
+  <circle cx="62" cy="233" r="8" fill="url(#skinTone)" stroke="#5c3e2a" stroke-width="1.2"/>
+  <!-- Right Arm (holds shield) -->
+  <path d="M172,128 C188,140 198,172 196,220 L181,222 C178,182 172,158 164,144 Z" fill="url(#tunicDark)" stroke="#15110e" stroke-width="1.4"/>
+  <path d="M181,216 L196,218 L195,236 L180,234 Z" fill="url(#skinTone)" stroke="#5c3e2a" stroke-width="1.2"/>
+  <circle cx="188" cy="226" r="8" fill="url(#skinTone)" stroke="#5c3e2a" stroke-width="1.2"/>
+  <!-- Muscular Torso / Gambeson Tunic -->
+  <path d="M86,124 Q130,114 174,124 L166,226 Q130,234 94,226 Z" fill="url(#tunicDark)" stroke="#14100d" stroke-width="1.6"/>
+  <!-- Tunic lacing & belt -->
+  <line x1="130" y1="124" x2="130" y2="176" stroke="#5b4d3e" stroke-width="1.5"/>
+  <path d="M124,134 L136,142 M136,134 L124,142 M124,148 L136,156 M136,148 L124,156" stroke="#7d674a" stroke-width="1.1"/>
+  <rect x="93" y="210" width="74" height="12" rx="2" fill="#463120" stroke="#1e140c" stroke-width="1.2"/>
+  <rect x="123" y="209" width="14" height="14" rx="2" fill="#9c7c43" stroke="#362614" stroke-width="1"/>
+  <!-- Neck -->
+  <path d="M121,103 L139,103 L142,124 Q130,130 118,124 Z" fill="url(#skinTone)" stroke="#5e402c" stroke-width="1.2"/>
+  <!-- Head -->
+  <ellipse cx="130" cy="84" rx="18" ry="23" fill="url(#skinTone)" stroke="#5e402c" stroke-width="1.4"/>
+  <!-- Hair -->
+  <path d="M111,82 C110,60 121,54 130,54 C139,54 150,60 149,82 C145,70 139,66 130,66 C121,66 115,70 111,82 Z" fill="url(#hairDark)"/>
+  <!-- Facial features (determined dark-fantasy warrior) -->
+  <path d="M119,80 L126,82 M134,82 L141,80" stroke="#2c1d15" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="123" cy="85" r="1.8" fill="#1e1915"/>
+  <circle cx="137" cy="85" r="1.8" fill="#1e1915"/>
+  <path d="M130,85 L129,93 L132,93" fill="none" stroke="#8b6245" stroke-width="1.1"/>
+  <path d="M124,99 Q130,101 136,99" fill="none" stroke="#6c4530" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <radialGradient id="nicheGlow" cx="50%" cy="34%" r="62%">
+      <stop offset="0%" stop-color="#6b4a22" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#2c1f16" stop-opacity="0.88"/>
+      <stop offset="85%" stop-color="#130e0b" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#070504" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="stoneWall" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1a1511"/>
+      <stop offset="18%" stop-color="#332a23"/>
+      <stop offset="50%" stop-color="#241d18"/>
+      <stop offset="82%" stop-color="#332a23"/>
+      <stop offset="100%" stop-color="#16110e"/>
+    </linearGradient>
+    <linearGradient id="pedestalGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4e4033"/>
+      <stop offset="40%" stop-color="#2c241d"/>
+      <stop offset="100%" stop-color="#14100d"/>
+    </linearGradient>
+    <radialGradient id="torchGlowL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffba42" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#c95d18" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#c95d18" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="260" height="420" fill="#0d0a08"/>
+  <!-- Outer stone masonry frame -->
+  <path d="M0,0 H260 V420 H0 Z M26,408 V142 C26,64 72,22 130,14 C188,22 234,64 234,142 V408 Z" fill="url(#stoneWall)" fill-rule="evenodd"/>
+  <!-- Deep illuminated gothic arch interior -->
+  <path d="M26,408 V142 C26,64 72,22 130,14 C188,22 234,64 234,142 V408 Z" fill="url(#nicheGlow)"/>
+  <!-- Subtle cathedral brick lines inside niche -->
+  <g stroke="#3d3025" stroke-width="1" opacity="0.32">
+    <line x1="28" y1="150" x2="232" y2="150"/>
+    <line x1="28" y1="190" x2="232" y2="190"/>
+    <line x1="28" y1="230" x2="232" y2="230"/>
+    <line x1="28" y1="270" x2="232" y2="270"/>
+    <line x1="28" y1="310" x2="232" y2="310"/>
+    <line x1="28" y1="350" x2="232" y2="350"/>
+    <line x1="80" y1="150" x2="80" y2="190"/>
+    <line x1="180" y1="150" x2="180" y2="190"/>
+    <line x1="130" y1="190" x2="130" y2="230"/>
+    <line x1="90" y1="230" x2="90" y2="270"/>
+    <line x1="170" y1="230" x2="170" y2="270"/>
+    <line x1="130" y1="270" x2="130" y2="310"/>
+  </g>
+  <!-- Gothic rose tracery behind head -->
+  <g stroke="#b88b3b" stroke-width="1.2" fill="none" opacity="0.28">
+    <circle cx="130" cy="96" r="46"/>
+    <circle cx="130" cy="96" r="34"/>
+    <path d="M130,50 V142 M84,96 H176 M97,63 L163,129 M163,63 L97,129"/>
+  </g>
+  <!-- Arch stone bevel & keystone -->
+  <path d="M24,410 V142 C24,62 70,19 130,11 C190,19 236,62 236,142 V410" fill="none" stroke="#6a5640" stroke-width="4"/>
+  <path d="M31,406 V144 C31,69 75,28 130,20 C185,28 229,69 229,144 V406" fill="none" stroke="#c89d4c" stroke-width="1.2" opacity="0.55"/>
+  <polygon points="120,8 140,8 136,26 124,26" fill="#4f4030" stroke="#a6813c" stroke-width="1"/>
+  <!-- Left & Right wall sconces -->
+  <circle cx="38" cy="136" r="30" fill="url(#torchGlowL)"/>
+  <circle cx="222" cy="136" r="30" fill="url(#torchGlowL)"/>
+  <path d="M35,138 Q38,125 41,138 Q38,142 35,138 Z" fill="#ffd26e"/>
+  <path d="M219,138 Q222,125 225,138 Q222,142 219,138 Z" fill="#ffd26e"/>
+  <rect x="35" y="140" width="6" height="14" rx="1" fill="#3a2f27" stroke="#85693d" stroke-width="0.8"/>
+  <rect x="219" y="140" width="6" height="14" rx="1" fill="#3a2f27" stroke="#85693d" stroke-width="0.8"/>
+  <!-- Pedestal base -->
+  <ellipse cx="130" cy="390" rx="82" ry="15" fill="#090705" opacity="0.85"/>
+  <path d="M38,386 L222,386 L234,414 L26,414 Z" fill="url(#pedestalGrad)" stroke="#7c6343" stroke-width="1.2"/>
+  <line x1="48" y1="396" x2="212" y2="396" stroke="#c89d4c" stroke-width="0.9" opacity="0.45"/>
+</svg>

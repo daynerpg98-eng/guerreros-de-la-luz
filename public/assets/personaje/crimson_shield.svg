@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimShieldG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c92636"/>
+      <stop offset="55%" stop-color="#6e0e18"/>
+      <stop offset="100%" stop-color="#260408"/>
+    </linearGradient>
+  </defs>
+  <path d="M156,174 L222,174 L220,236 C218,266 202,286 189,296 C176,286 160,266 158,236 Z" fill="url(#crimShieldG)" stroke="#f0c75e" stroke-width="2.6"/>
+  <path d="M164,183 L214,183 L212,234 C210,258 198,274 189,282 C180,274 168,258 166,234 Z" fill="none" stroke="#ffd873" stroke-width="1.4" opacity="0.75"/>
+  <!-- Golden solar cross crest -->
+  <path d="M189,190 V272 M168,224 H210" stroke="#f0c75e" stroke-width="3.2"/>
+  <polygon points="189,212 200,224 189,236 178,224" fill="#ffe58f" stroke="#5e1018" stroke-width="1.4"/>
+</svg>

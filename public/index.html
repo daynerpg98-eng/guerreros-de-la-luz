@@ -173,8 +173,18 @@
 
               <div class="ragdoll-grid-stage">
                 <div class="ragdoll-col" id="ragdoll-left-slots"></div>
-                <div class="avatar-canvas-frame">
-                  <canvas id="gdl-hero-avatar-canvas" width="160" height="220"></canvas>
+                <div class="paperdoll-stage avatar-canvas-frame" id="paperdoll-stage" aria-label="Personaje Paper Doll por Capas">
+                  <img id="layer-bg" class="paperdoll-layer" src="assets/personaje/bg_hornacina.svg" alt="Hornacina Gótica" style="z-index: 1; display: block;" />
+                  <img id="layer-cape" class="paperdoll-layer" alt="Capa" style="z-index: 2; display: none;" />
+                  <img id="layer-base" class="paperdoll-layer" src="assets/personaje/base_guerrero.svg" alt="Cuerpo Base del Guerrero" style="z-index: 3; display: block;" />
+                  <img id="layer-boots" class="paperdoll-layer" alt="Botas y Grebas" style="z-index: 4; display: none;" />
+                  <img id="layer-legs" class="paperdoll-layer" alt="Pantalones y Quijotes" style="z-index: 5; display: none;" />
+                  <img id="layer-chest" class="paperdoll-layer" alt="Peto y Coraza" style="z-index: 6; display: none;" />
+                  <img id="layer-shoulders" class="paperdoll-layer" alt="Hombreras y Brazales" style="z-index: 7; display: none;" />
+                  <img id="layer-helmet" class="paperdoll-layer" alt="Casco" style="z-index: 8; display: none;" />
+                  <img id="layer-weapon" class="paperdoll-layer" alt="Arma Principal" style="z-index: 9; display: none;" />
+                  <img id="layer-shield" class="paperdoll-layer" alt="Escudo" style="z-index: 10; display: none;" />
+                  <canvas id="gdl-hero-avatar-canvas" class="paperdoll-legacy-canvas" width="160" height="220" aria-hidden="true"></canvas>
                 </div>
                 <div class="ragdoll-col" id="ragdoll-right-slots"></div>
               </div>
@@ -190,7 +200,7 @@
               <div class="faction-style-switcher" id="hero-faction-style-bar"></div>
 
               <div class="box-header-ornate" style="margin:12px 0 8px">
-                <span>Atributos de Combate</span>
+                <span>📜 Pergamino de Atributos y Estadísticas</span>
                 <span class="entity-badge crimson" id="hero-unspent-pts" style="display:none">+3 PTS</span>
               </div>
               <div class="attributes-grid-2col" id="hero-attributes-grid"></div>
@@ -270,7 +280,10 @@
     </div>
   </div>
 
+  <div id="gdl-item-tooltip" class="gdl-item-tooltip hidden" role="tooltip"></div>
+
   <script src="js/artAssets.js"></script>
+  <script src="js/items.js"></script>
   <script src="js/avatarCanvas.js"></script>
   <script src="js/combatCanvas.js"></script>
   <script src="js/huntingCanvas.js"></script>

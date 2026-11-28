@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="ironLegG" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4c535b"/>
+      <stop offset="45%" stop-color="#8b949e"/>
+      <stop offset="100%" stop-color="#383e44"/>
+    </linearGradient>
+  </defs>
+  <path d="M93,222 L128,224 L126,314 L96,314 Z" fill="url(#ironLegG)" stroke="#1b1f23" stroke-width="1.6"/>
+  <path d="M132,224 L167,222 L164,314 L134,314 Z" fill="url(#ironLegG)" stroke="#1b1f23" stroke-width="1.6"/>
+  <!-- Knee guards -->
+  <ellipse cx="111" cy="298" rx="13" ry="10" fill="#9ea7b0" stroke="#22272c" stroke-width="1.5"/>
+  <ellipse cx="149" cy="298" rx="13" ry="10" fill="#9ea7b0" stroke="#22272c" stroke-width="1.5"/>
+</svg>

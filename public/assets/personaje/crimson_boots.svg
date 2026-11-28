@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimMetalG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b62432"/>
+      <stop offset="50%" stop-color="#6e111b"/>
+      <stop offset="100%" stop-color="#2b070b"/>
+    </linearGradient>
+  </defs>
+  <path d="M95,304 L127,304 L126,375 L88,388 L85,370 L95,356 Z" fill="url(#crimMetalG)" stroke="#240508" stroke-width="1.8"/>
+  <path d="M96,308 L126,308 M96,332 L126,332 M92,366 L124,366" stroke="#f0c75e" stroke-width="1.8"/>
+  <path d="M133,304 L165,304 L165,356 L175,370 L172,388 L134,375 Z" fill="url(#crimMetalG)" stroke="#240508" stroke-width="1.8"/>
+  <path d="M134,308 L164,308 M134,332 L164,332 M136,366 L168,366" stroke="#f0c75e" stroke-width="1.8"/>
+</svg>

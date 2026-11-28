@@ -142,6 +142,18 @@ class MiniElement {
     else delete this.attributes['disabled'];
   }
 
+  get src() { return this.attributes['src'] || ''; }
+  set src(v) {
+    if (v === null || v === undefined || v === '') delete this.attributes['src'];
+    else this.attributes['src'] = String(v);
+  }
+
+  get alt() { return this.attributes['alt'] || ''; }
+  set alt(v) { this.attributes['alt'] = String(v); }
+
+  get title() { return this.attributes['title'] || ''; }
+  set title(v) { this.attributes['title'] = String(v); }
+
   get width() { return Number(this.attributes['width'] || 300); }
   set width(v) { this.attributes['width'] = String(v); }
 
@@ -164,6 +176,19 @@ class MiniElement {
     this.attributes[k] = String(val);
     if (k === 'value') this.value = String(val);
     if (k === 'checked') this.checked = true;
+    if (k === 'style') {
+      String(val)
+        .split(';')
+        .forEach((decl) => {
+          const idx = decl.indexOf(':');
+          if (idx === -1) return;
+          const prop = decl.slice(0, idx).trim();
+          const pval = decl.slice(idx + 1).trim();
+          if (!prop) return;
+          const camel = prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+          this.style[camel] = pval;
+        });
+    }
   }
 
   getAttribute(name) {

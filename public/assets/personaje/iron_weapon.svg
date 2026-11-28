@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="ironBladeG" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e2eaf2"/>
+      <stop offset="50%" stop-color="#9ca6b0"/>
+      <stop offset="100%" stop-color="#58616b"/>
+    </linearGradient>
+  </defs>
+  <!-- Blade rising from hand (62,232) -->
+  <polygon points="44,86 52,74 60,86 67,218 55,218" fill="url(#ironBladeG)" stroke="#1d2227" stroke-width="1.6"/>
+  <line x1="52" y1="84" x2="61" y2="215" stroke="#ffffff" stroke-width="1.2" opacity="0.65"/>
+  <!-- Crossguard -->
+  <rect x="42" y="216" width="38" height="7" rx="2" transform="rotate(-4 61 219)" fill="#5c646d" stroke="#1b1f23" stroke-width="1.4"/>
+  <!-- Grip & pommel -->
+  <rect x="57" y="223" width="8" height="24" rx="2" fill="#473222" stroke="#1a120c" stroke-width="1.2"/>
+  <circle cx="61" cy="251" r="6" fill="#8b949e" stroke="#1d2126" stroke-width="1.4"/>
+</svg>

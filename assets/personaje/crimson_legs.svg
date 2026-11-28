@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimLegG" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4e0c13"/>
+      <stop offset="48%" stop-color="#a61e2b"/>
+      <stop offset="100%" stop-color="#36080d"/>
+    </linearGradient>
+  </defs>
+  <path d="M92,222 L128,224 L126,314 L95,314 Z" fill="url(#crimLegG)" stroke="#220508" stroke-width="1.8"/>
+  <path d="M132,224 L168,222 L165,314 L134,314 Z" fill="url(#crimLegG)" stroke="#220508" stroke-width="1.8"/>
+  <!-- Gold-rimmed poleyns -->
+  <polygon points="111,286 125,298 111,310 97,298" fill="#8c1521" stroke="#f0c75e" stroke-width="1.8"/>
+  <polygon points="149,286 163,298 149,310 135,298" fill="#8c1521" stroke="#f0c75e" stroke-width="1.8"/>
+</svg>

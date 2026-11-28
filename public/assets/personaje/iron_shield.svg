@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="ironShieldG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8b2bc"/>
+      <stop offset="55%" stop-color="#5a636d"/>
+      <stop offset="100%" stop-color="#272d33"/>
+    </linearGradient>
+  </defs>
+  <path d="M160,180 L218,180 L216,232 C214,258 200,276 189,284 C178,276 164,258 162,232 Z" fill="url(#ironShieldG)" stroke="#181c20" stroke-width="2.2"/>
+  <path d="M167,187 L211,187 L209,230 C208,252 197,267 189,274 C181,267 170,252 169,230 Z" fill="none" stroke="#d0d8e0" stroke-width="1.4" opacity="0.6"/>
+  <line x1="189" y1="187" x2="189" y2="274" stroke="#2c333a" stroke-width="2"/>
+  <circle cx="189" cy="224" r="9" fill="#c2cbd4" stroke="#23282e" stroke-width="1.5"/>
+</svg>

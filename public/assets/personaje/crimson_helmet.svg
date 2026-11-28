@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimHelmG" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d42b3b"/>
+      <stop offset="50%" stop-color="#78121c"/>
+      <stop offset="100%" stop-color="#2b060a"/>
+    </linearGradient>
+  </defs>
+  <!-- Crimson plume crest -->
+  <path d="M130,26 C144,30 152,42 150,56 L110,56 C108,42 116,30 130,26 Z" fill="#c41e2e" stroke="#f0c75e" stroke-width="1.4"/>
+  <!-- Full knight visor helm -->
+  <path d="M106,86 C106,54 118,46 130,46 C142,46 154,54 154,86 L147,108 L130,114 L113,108 Z" fill="url(#crimHelmG)" stroke="#f0c75e" stroke-width="1.8"/>
+  <!-- Glowing visor slit -->
+  <path d="M114,82 L146,82 L142,88 L118,88 Z" fill="#180507"/>
+  <path d="M119,85 H127 M133,85 H141" stroke="#ffcf5c" stroke-width="2" stroke-linecap="round"/>
+  <line x1="130" y1="50" x2="130" y2="112" stroke="#f0c75e" stroke-width="1.6"/>
+</svg>

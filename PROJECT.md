@@ -37,21 +37,25 @@ Every Survey feature assigned a milestone (none unassigned).
 | 15 | Player Estate (`Поместье / Hacienda`) & Clan Talents (`Клановые таланты`) | Upgrade 6 Estate buildings (`Ayuntamiento`, `Taller`, `Enfermería`, `Obelisco de Valor`, `Estatua de Experiencia`, `Criadero`) with Gold & Riolite; upgrade 5 Clan Talents using `Tratados: Unidad del Clan` | M1 | survey (`spec_miner_survey_1`, `spec_miner_survey_2`) |
 | 16 | Fair of Wonders, Wheel of Fortune, Daily Feats, Bank/Auction, Tavern Cards, Profile Promocodes & Library/Balagurs | Fair of Wonders & Online Shop (`Товары за онлайн`), Wheel of Fortune (`Колесо фортуны`), Daily Feats (`Маленький подвиг`), Imperial Bank (`Счастливый вклад`) & Auction House (`Аукцион`), Tavern Arcomage Cards, Character Profile (`user_info.php`) with Promocode redemption (`9LETASTERII`, `DLEO-3947-URHF-3846`, `ASTERIA2026`, `SHEARA777`) & Gifts, and Asteria Library + Balagur Riddles | M1 | survey (`spec_miner_survey_1`, `spec_miner_survey_2`) |
 | 17 | Public/Root Mirror Synchronization & GitHub Pages Deployment Verification | Synchronize `public/` and root (`index.html`, `css/asteria.css`, `js/**`, `assets/**`) 100% byte-for-byte, pass all E2E & unit tests, and commit/push to `main` for GitHub Pages | M1 / Final | survey (`explorer_survey_1`) |
+| 18 | Layered 10-Layer Paper Doll System, `items.js`, SVG Assets & Mochila Integration | 260x420px gothic niche Paper Doll (`layer-bg`..`layer-shield`, z-index 1..10, hidden when unequipped), `js/items.js` equipment DB, `playerEquipment`/`inventory`/`equiparObjeto`/`desequiparObjeto`, floating tooltips, stat scroll recalculation, rarity-bordered click-to-equip Mochila, `assets/personaje/` SVGs, 2 complete test sets ("Set de Recluta de Hierro" & "Set de Caballero Carmesí"), and `F18` E2E tests | M2 | survey (`explorer_survey_1`, `explorer_survey_2`, `explorer_survey_3`) |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | Complete Asteria Engine, UI/UX & Deep Systems Integration | Implement all 17 Feature Inventory items across `public/index.html`, `public/css/asteria.css`, `public/js/{artAssets,app,uiShell,avatarCanvas,combatCanvas,huntingCanvas}.js`, and `public/js/views/{mainViews,specialModals,chatPanel}.js`, synced 1:1 to root (`index.html`, `css/`, `js/`) | none | IN_PROGRESS |
+| M1 | Complete Asteria Engine, UI/UX & Deep Systems Integration | Implement all 17 Feature Inventory items across `public/index.html`, `public/css/asteria.css`, `public/js/{artAssets,app,uiShell,avatarCanvas,combatCanvas,huntingCanvas}.js`, and `public/js/views/{mainViews,specialModals,chatPanel}.js`, synced 1:1 to root (`index.html`, `css/`, `js/`) | none | DONE |
 | E2E | E2E Testing Track (`TEST_INFRA.md` & `TEST_READY.md`) | Opaque-box 4-tier E2E test suite verifying all 17 features via Node & headless browser/DOM test runner | none | DONE (`TEST_READY.md`, 199 E2E tests across Tiers 1-4) |
-| Final | Final E2E Pass (Tiers 1-4), Tier 5 Adversarial Hardening & GitHub Pages Deploy | Pass 100% of E2E tests (Tiers 1-4), run Tier 5 adversarial coverage hardening, verify `public/` ↔ root sync and git push | M1, E2E | PLANNED |
+| M2 | Dynamic 10-Layer Paper Doll System, `items.js`, SVG Assets, Mochila UX & F18 E2E | Implement Feature 18 end-to-end with 100% backward compatibility with all 199 existing E2E tests, 1:1 `public/` ↔ root parity, extended `F18` E2E tests, and commit + push to `origin main` | M1, E2E | DONE (207/207 E2E PASS, PARITY_OK, 5/5 Gate PASS) |
 
 ## Interface Contracts
-### `window.GDL_ART` (`public/js/artAssets.js` ↔ `js/artAssets.js`) ↔ `window.GDL_APP` (`public/js/app.js` ↔ `js/app.js`)
+### `window.GDL_ART` (`public/js/artAssets.js` ↔ `js/artAssets.js`) ↔ `window.GDL_ITEMS` (`public/js/items.js` ↔ `js/items.js`) ↔ `window.GDL_APP` (`public/js/app.js` ↔ `js/app.js`)
 - `GDL_ART` exposes immutable data catalogs: `LOCATIONS`, `NPCS`, `CREATURES`, `ARTIFACTS` (with `slot`, `category`, `stats`, `maxDurability`, `priceCopper`, `minLevel`), `FACTIONS` (`ogriy`, `khair`), `COMBAT_STYLES` (`titan`, `destructor`, `sombra`), `COMBAT_STANCES`, `SUPER_BLOWS` (6 combos), `MAGIC_SPELLS` (4 spells), `PROFESSIONS` (9 professions), `CRAFT_RECIPES`, `PETS`, `PET_CRYSTALS`, `MOUNTS`, `DISCIPLES`, `REPUTATIONS` (10+ tracks), `MEDALS`, `BATTLEFIELDS` (6 modes), `INSTANCES` (6 dungeons including `gruta_grot`), `CARD_DECKS` (6 decks), `ESTATE_BUILDINGS` (6 buildings), `CLAN_TALENTS` (5 talents), `RUNES`, `DAILY_FEATS`, `FAIR_ITEMS`, `AUCTION_LISTINGS`, `PROMOCODES`, `BALAGUR_RIDDLES`, `AI_WARRIORS`, `QUESTS`, `CUBE_RECIPES`.
-- `GDL_APP` exposes `getState()`, `computeDerivedStats()`, `renderAll()`, and `actions.*` covering all user interactions without throwing on legacy `localStorage` states.
+- `GDL_ITEMS` exposes `ITEMS`, `ITEMS_BY_ID`, `SLOT_TO_CANONICAL`, `CANONICAL_TO_SLOT`, `LAYER_MAP`, `BASE_LAYERS`, `getItem(id)`, `getCapaVisual(itemId, slot)`, `normalizeRarity(r)`, and auto-registers all Paper Doll set items into `GDL_ART.ARTIFACTS`.
+- `GDL_APP` exposes `getState()`, `computeDerivedStats()`, `renderAll()`, and `actions.*` (including `equiparObjeto`, `desequiparObjeto`), plus `window.equiparObjeto`, `window.desequiparObjeto`, `window.playerEquipment`, and `window.inventory`.
+- `state.equipment` preserves its exact 12 canonical keys (`helm`, `pauldrons`, `amulet`, `weapon`, `armor`, `bracers`, `shield`, `cloak`, `cuisses`, `ring`, `belt`, `boots`); `ring2` is stored in `state.extraEquipment.ring2`.
 
-### `window.GDL_UI` / `window.GDL_MAIN_VIEWS` / `window.GDL_SPECIAL_MODALS` / `window.GDL_CHAT` ↔ Canvas Engines
+### `window.GDL_UI` / `window.GDL_MAIN_VIEWS` / `window.GDL_SPECIAL_MODALS` / `window.GDL_CHAT` ↔ Canvas & Paper Doll Engines
 - `GDL_UI.renderTopHeader()`, `renderHeroLeftPanel()`, `renderRightDock()` consume `GDL_APP.getState()` and `GDL_APP.computeDerivedStats()`.
+- `GDL_UI.renderPaperDollLayers(state)` updates `#layer-bg` through `#layer-shield` (`src` + `display: block`/`none`), while keeping `#gdl-hero-avatar-canvas` (hidden) drawn via `GDL_AVATAR.drawHeroAvatar()` for E2E compatibility.
 - `GDL_COMBAT_CANVAS` runs an active `requestAnimationFrame` loop when `state.ui.activeView === 'combat'` and cleanly cancels it when leaving combat view.
 - `GDL_HUNTING_CANVAS` supports filter state (`state.ui.huntingFilter`: `'all' | 'creatures' | 'resources' | 'bosses'`), auto-aggro toggle (`state.ui.autoAggro`), hover tooltips, aggression color rings, and corner radar rendering.
 
@@ -59,6 +63,7 @@ Every Survey feature assigned a milestone (none unassigned).
 - `public/index.html` ↔ `index.html`
 - `public/css/asteria.css` ↔ `css/asteria.css`
 - `public/js/artAssets.js` ↔ `js/artAssets.js`
+- `public/js/items.js` ↔ `js/items.js`
 - `public/js/avatarCanvas.js` ↔ `js/avatarCanvas.js`
 - `public/js/combatCanvas.js` ↔ `js/combatCanvas.js`
 - `public/js/huntingCanvas.js` ↔ `js/huntingCanvas.js`
@@ -67,5 +72,6 @@ Every Survey feature assigned a milestone (none unassigned).
 - `public/js/views/mainViews.js` ↔ `js/views/mainViews.js`
 - `public/js/views/specialModals.js` ↔ `js/views/specialModals.js`
 - `public/js/views/chatPanel.js` ↔ `js/views/chatPanel.js`
+- `public/assets/personaje/**` ↔ `assets/personaje/**`
 - `server/index.js` & `package.json`
 - `tests/` (E2E & verification test suite)

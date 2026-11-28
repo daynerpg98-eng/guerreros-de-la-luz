@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 420" width="260" height="420">
+  <defs>
+    <linearGradient id="crimBladeG" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff7a6b"/>
+      <stop offset="45%" stop-color="#b81c2b"/>
+      <stop offset="100%" stop-color="#4a0910"/>
+    </linearGradient>
+  </defs>
+  <!-- Flaming/runic greatsword blade -->
+  <polygon points="40,74 51,54 62,74 68,218 53,218" fill="url(#crimBladeG)" stroke="#f0c75e" stroke-width="1.8"/>
+  <line x1="51" y1="68" x2="60" y2="214" stroke="#ffe28a" stroke-width="1.8"/>
+  <!-- Winged gold crossguard -->
+  <path d="M36,216 L60,210 L86,216 L80,225 L60,222 L42,225 Z" fill="#e4b952" stroke="#4a280a" stroke-width="1.5"/>
+  <circle cx="61" cy="217" r="4" fill="#ff384c"/>
+  <!-- Grip & ruby pommel -->
+  <rect x="57" y="223" width="8" height="25" rx="2" fill="#3a080e" stroke="#d4a038" stroke-width="1.2"/>
+  <polygon points="61,246 68,254 61,262 54,254" fill="#e4b952" stroke="#4a280a" stroke-width="1.2"/>
+</svg>
