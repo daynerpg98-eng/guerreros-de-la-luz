@@ -22,11 +22,13 @@ window.GDL_COMBAT_CANVAS = (function () {
   let activeCombatState = null;
   let activeLocationObj = null;
 
-  // Lunge & shake animation state
+  // Lunge & shake animation state + sequenced counter-attack queue
   let heroLungeOffset = 0;
   let enemyLungeOffset = 0;
   let enemyHitShake = 0;
   let heroHitShake = 0;
+  let lastHeroStrikeAt = 0;
+  let pendingEffects = [];
 
   const COMBAT_SPRITE_PATHS = {
     hero_ogriy: 'assets/combat/hero_paladin.jpg',
@@ -91,27 +93,44 @@ window.GDL_COMBAT_CANVAS = (function () {
     return COMBAT_SPRITE_PATHS.creature_beast;
   }
 
-  function triggerCombatEffect(type, dmgText, side = 'enemy', isCrit = false) {
+  function applyCombatEffectNow(type, dmgText, side, isCrit, now) {
     floatingTexts.push({
       text: dmgText,
       side,
       isCrit,
       alpha: 1.0,
       offsetY: 0,
-      createdAt: performance.now()
+      createdAt: now
     });
     flashEffect = {
       type,
       side,
-      alpha: 0.95
+      alpha: 1.0
     };
     if (side === 'enemy') {
-      heroLungeOffset = 28;
-      enemyHitShake = 14;
+      heroLungeOffset = 78;
+      enemyHitShake = 16;
+      lastHeroStrikeAt = now;
     } else {
-      enemyLungeOffset = -24;
-      heroHitShake = 12;
+      enemyLungeOffset = -128;
+      heroHitShake = 16;
     }
+  }
+
+  function triggerCombatEffect(type, dmgText, side = 'enemy', isCrit = false) {
+    const now = performance.now();
+    // Sequence monster counter-attack 340ms after Hero's strike so both lunges & VFX are unmistakably visible!
+    if (side === 'hero' && type !== 'super' && now - lastHeroStrikeAt < 120) {
+      pendingEffects.push({
+        type,
+        dmgText,
+        side,
+        isCrit,
+        triggerAt: now + 340
+      });
+      return;
+    }
+    applyCombatEffectNow(type, dmgText, side, isCrit, now);
   }
 
   /* ------------------------------------------------------------------------
@@ -162,11 +181,25 @@ window.GDL_COMBAT_CANVAS = (function () {
     const h = canvas.height;
     const now = performance.now();
 
-    // Decay lunge and hit-shake offsets smoothly
-    heroLungeOffset *= 0.82;
-    enemyLungeOffset *= 0.82;
-    enemyHitShake *= 0.78;
-    heroHitShake *= 0.78;
+    // Fire any sequenced monster counter-attack effects once their beat arrives
+    if (pendingEffects.length > 0) {
+      const stillPending = [];
+      for (let i = 0; i < pendingEffects.length; i++) {
+        const eff = pendingEffects[i];
+        if (now >= eff.triggerAt) {
+          applyCombatEffectNow(eff.type, eff.dmgText, eff.side, eff.isCrit, now);
+        } else {
+          stillPending.push(eff);
+        }
+      }
+      pendingEffects = stillPending;
+    }
+
+    // Decay lunge and hit-shake offsets smoothly with bold, readable momentum
+    heroLungeOffset *= 0.88;
+    enemyLungeOffset *= 0.88;
+    enemyHitShake *= 0.80;
+    heroHitShake *= 0.80;
 
     const heroShakeX = heroHitShake > 0.5 ? (Math.random() - 0.5) * heroHitShake : 0;
     const enemyShakeX = enemyHitShake > 0.5 ? (Math.random() - 0.5) * enemyHitShake : 0;
@@ -326,6 +359,9 @@ window.GDL_COMBAT_CANVAS = (function () {
       animFrameId = null;
     }
     activeCombatState = null;
+    pendingEffects = [];
+    heroLungeOffset = 0;
+    enemyLungeOffset = 0;
   }
 
   return {

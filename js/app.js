@@ -1550,6 +1550,35 @@ window.GDL_APP = (function () {
           handleVictory(en, combatState.isPvp);
           return true;
         }
+
+        // Monster counter-attacks after taking an offensive spell!
+        const zones = ['head', 'torso', 'legs'];
+        const zoneNames = { head: 'Cabeza', torso: 'Torso', legs: 'Piernas' };
+        const stanceObj =
+          ART.COMBAT_STANCES.find((s) => s.id === combatState.stance) || ART.COMBAT_STANCES[0];
+        const enemyAtkZone = zones[Math.floor(Math.random() * 3)];
+        const heroDef = Math.round((d.def + (combatState.buffDef || 0)) * (stanceObj.defMod || 1.0));
+        let enemyRaw = Math.max(8, en.atk - heroDef * 0.48);
+        const heroBlocked = combatState.defendZone === enemyAtkZone;
+        if (heroBlocked) {
+          const blockFactor = Math.max(0.22, (stanceObj.blockMod || 0.44) - (d.blockBonus || 0));
+          combatState.stats.dmgMitigated += Math.round(enemyRaw * (1 - blockFactor));
+          enemyRaw *= blockFactor;
+        }
+        const finalEnemyDmg = Math.max(4, Math.round(enemyRaw));
+        state.hero.hp = Math.max(1, state.hero.hp - finalEnemyDmg);
+        combatState.stats.dmgTaken += finalEnemyDmg;
+        window.GDL_COMBAT_CANVAS.triggerCombatEffect(
+          'slash',
+          heroBlocked ? `🛡️ -${finalEnemyDmg}` : `-${finalEnemyDmg}`,
+          'hero',
+          false
+        );
+        combatState.log.unshift(
+          `${en.name} contraataca tu conjuro en ${zoneNames[enemyAtkZone]} → ${finalEnemyDmg} daño${
+            heroBlocked ? ' (¡Bloqueo!)' : ''
+          }.`
+        );
       }
 
       saveState();

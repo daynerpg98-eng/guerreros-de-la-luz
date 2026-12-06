@@ -2123,10 +2123,22 @@ window.GDL_AVATAR = (function () {
         : isEnemyStrike && isFireEnemy
         ? `rgba(255, 118, 36, ${a})`
         : `rgba(255, 110, 88, ${a})`;
-    for (let i = -8; i <= 8; i++) {
-      ctx.fillStyle = Math.abs(i) < 3 ? `rgba(255, 255, 255, ${a})` : mainCol;
-      ctx.fillRect(Math.round(targetX + i * px), Math.round(targetY + i * px), px, px);
-      ctx.fillRect(Math.round(targetX - i * px), Math.round(targetY + i * px), px, px);
+    if (isEnemyStrike && !isFireEnemy && !isCrystalEnemy && !isArcaneEnemy) {
+      // Ferocious 3-Claw Crimson Monster Rake across Hero
+      for (let c = -1; c <= 1; c++) {
+        const offX = c * 11;
+        const offY = c * 4;
+        for (let i = -7; i <= 7; i++) {
+          ctx.fillStyle = Math.abs(i) < 3 ? `rgba(255, 245, 220, ${a})` : `rgba(255, 58, 48, ${a})`;
+          ctx.fillRect(Math.round(targetX + offX - i * px), Math.round(targetY + offY + i * px), px, px);
+        }
+      }
+    } else {
+      for (let i = -8; i <= 8; i++) {
+        ctx.fillStyle = Math.abs(i) < 3 ? `rgba(255, 255, 255, ${a})` : mainCol;
+        ctx.fillRect(Math.round(targetX + i * px), Math.round(targetY + i * px), px, px);
+        ctx.fillRect(Math.round(targetX - i * px), Math.round(targetY + i * px), px, px);
+      }
     }
     ctx.restore();
   }
@@ -2774,6 +2786,19 @@ window.GDL_AVATAR = (function () {
           const sy = 58 - ((k * 7 + f * 6) % 48);
           fx.set(sx, sy, k % 2 === 0 ? '#fff29c' : '#ff3d3d');
           fx.set(sx, sy - 1, k % 3 === 0 ? '#ff8b2e' : '#ff2e4c');
+        }
+      }
+
+      if (isAttacking) {
+        const spec = classifyCreaturePixel(en);
+        const strikeCol = spec.accent || '#ff4f42';
+        for (let s = 0; s < 14; s++) {
+          const ang = -1.1 + (s / 13) * 2.2;
+          const sx = Math.round(18 - Math.cos(ang) * 14);
+          const sy = Math.round(35 + Math.sin(ang) * 18);
+          fx.set(sx, sy, '#ffffff');
+          fx.set(sx + 1, sy, strikeCol);
+          fx.set(sx + 2, sy, strikeCol);
         }
       }
 

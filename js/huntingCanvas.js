@@ -203,14 +203,28 @@ window.GDL_HUNTING_CANVAS = (function () {
       ctx.fillStyle = 'rgba(7, 6, 5, 0.35)';
       ctx.fillRect(0, 0, w, h);
 
-      // Auto-aggro check if enabled
+      const scoutX = w * 0.5;
+      const scoutY = h - 38;
+
+      // Auto-aggro check if enabled: aggressive monsters actively chase & attack Hero Scout!
       if (autoAggro) {
         aggroFrameCounter += 1;
-        if (aggroFrameCounter > 260) {
+        let closestAg = null;
+        let closestDist = Infinity;
+        for (let i = 0; i < entities.length; i++) {
+          const e = entities[i];
+          if (e.kind === 'creature' && isEntityVisible(e) && e.aggroPct >= 40) {
+            const dist = Math.hypot(scoutX - e.x, scoutY - e.y);
+            if (dist < closestDist) {
+              closestDist = dist;
+              closestAg = e;
+            }
+          }
+        }
+        if (closestAg && (closestDist < 42 || aggroFrameCounter > 240)) {
           aggroFrameCounter = 0;
-          const agCr = entities.find((e) => e.kind === 'creature' && isEntityVisible(e) && e.aggroPct >= 40);
-          if (agCr && callbacks.onAttackCreature) {
-            callbacks.onAttackCreature(agCr.id);
+          if (callbacks.onAttackCreature) {
+            callbacks.onAttackCreature(closestAg.id);
             return;
           }
         }
@@ -219,6 +233,14 @@ window.GDL_HUNTING_CANVAS = (function () {
       // 2. Update & Draw Entities
       entities.forEach((ent) => {
         if (ent.kind === 'creature') {
+          if (autoAggro && isEntityVisible(ent) && ent.aggroPct >= 40) {
+            const dx = scoutX - ent.x;
+            const dy = scoutY - ent.y;
+            const dLen = Math.max(1, Math.hypot(dx, dy));
+            const chaseSpeed = ent.isBoss ? 1.5 : 1.25;
+            ent.vx = (dx / dLen) * chaseSpeed;
+            ent.vy = (dy / dLen) * chaseSpeed;
+          }
           ent.x += ent.vx;
           ent.y += ent.vy;
           if (ent.x < 70 || ent.x > w - 70) ent.vx *= -1;
