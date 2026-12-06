@@ -277,12 +277,12 @@ window.GDL_COMBAT_CANVAS = (function () {
     }
     ctx.restore();
 
-    // 5. Crisp Retro Pixel-Art Weapon Slash / Super-Blow Lightning / Spell Shockwave FX
+    // 5. Crisp Retro Pixel-Art Weapon Slash / Super-Blow Lightning / Elemental Boss & Spell Shockwave FX
     if (flashEffect && flashEffect.alpha > 0.03) {
       const targetX = flashEffect.side === 'enemy' ? enemyX - 24 : heroX + 18;
       const targetY = flashEffect.side === 'enemy' ? enemyY - 8 : heroY - 8;
       if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawPixelBattleFx === 'function') {
-        window.GDL_AVATAR.drawPixelBattleFx(ctx, targetX, targetY, h, flashEffect);
+        window.GDL_AVATAR.drawPixelBattleFx(ctx, targetX, targetY, h, flashEffect, combatState);
       }
       flashEffect.alpha *= 0.85;
     }

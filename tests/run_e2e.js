@@ -1699,6 +1699,8 @@ registerTest('Tier 1', 'F20', 'T1-F20-6', 'Active Red Pet (Mascota Roja) renders
   const actions = getActions(env);
   const state = getState(env);
 
+  env.window.performance = { now: () => 1000 };
+  state.pets.active = null;
   actions.startCombat('lobo_alba');
   const bCanvas = env.document.getElementById('gdl-battle-canvas');
   const bCtx = bCanvas.getContext('2d');
@@ -1713,6 +1715,7 @@ registerTest('Tier 1', 'F20', 'T1-F20-6', 'Active Red Pet (Mascota Roja) renders
   const withPetRects = bCtx.ops.filter((o) => o.op === 'fillRect').length;
 
   assert.ok(withPetRects > withoutPetRects + 15, `Active Red Pet must add pixel spans to combat canvas (without=${withoutPetRects}, with=${withPetRects})`);
+  actions.fleeCombat();
 });
 
 // --- F21: Total Pixel-Art Completion (HUD Mini-Avatar, Companions, Coliseo PvP, Hunting Scout & Resources, 102 Item Icons, Victory Showcase) ---
@@ -1790,6 +1793,127 @@ registerTest('Tier 1', 'F21', 'T1-F21-6', 'Endgame Victory Cinematic modal rende
   const vicHero = env.document.getElementById('gdl-victory-hero-canvas');
   assert.ok(vicHero && vicHero.tagName === 'CANVAS', 'Victory modal must render #gdl-victory-hero-canvas');
   assert.ok(vicHero.getContext('2d').ops.length > 100, 'Victory Hero Pose canvas must draw full pixel-art Hero');
+});
+
+// --- F22: Deep Pixel-Art Customization, Tactical Mannequin, Boss Enrage/Elemental VFX, Tarot Decks & Full Bestiary Gallery ---
+registerTest('Tier 1', 'F22', 'T1-F22-1', 'Hero Appearance Customizer supports body proportions (guerrero/valkiria/coloso) and hairstyles (corto/largo/cresta) with persistence', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const state = getState(env);
+  const panel = env.document.getElementById('hero-appearance-panel');
+  assert.ok(panel.querySelector('[data-app-key="body"][data-app-val="valkiria"]'), 'Appearance panel must expose Complexión (body) buttons');
+  assert.ok(panel.querySelector('[data-app-key="hairstyle"][data-app-val="largo"]'), 'Appearance panel must expose Peinado (hairstyle) buttons');
+
+  actions.setHeroAppearance('body', 'valkiria');
+  actions.setHeroAppearance('hairstyle', 'largo');
+  assert.strictEqual(state.hero.appearance.body, 'valkiria');
+  assert.strictEqual(state.hero.appearance.hairstyle, 'largo');
+
+  const loadout = env.window.GDL_AVATAR.resolveLoadout(state);
+  assert.strictEqual(loadout.body, 'valkiria');
+  assert.strictEqual(loadout.hairstyle, 'largo');
+
+  actions.setHeroAppearance('body', 'coloso');
+  actions.setHeroAppearance('hairstyle', 'cresta');
+  assert.strictEqual(state.hero.appearance.body, 'coloso');
+  assert.strictEqual(state.hero.appearance.hairstyle, 'cresta');
+});
+
+registerTest('Tier 1', 'F22', 'T1-F22-2', 'Combat Belt hydrates 6 <canvas data-pixel-item> flasks and Tactical Mannequin uses crispEdges Pixel-Art Knight Silhouette SVG', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.startCombat('lobo_alba');
+  const stage = env.document.getElementById('center-stage-container');
+
+  const beltCanvases = stage.querySelectorAll('.flask-glass-orb canvas[data-pixel-item]');
+  assert.strictEqual(beltCanvases.length, 6, `Combat belt must render 6 hydrated pixel flask canvases (got ${beltCanvases.length})`);
+  assert.ok(beltCanvases[0].getContext('2d').ops.length > 10, 'Combat belt pixel flask canvas must be hydrated');
+
+  const mannequinSvg = stage.querySelector('svg.anatomical-mannequin-svg');
+  assert.ok(mannequinSvg, 'Combat console must render anatomical-mannequin-svg');
+  assert.strictEqual(mannequinSvg.getAttribute('shape-rendering'), 'crispEdges', 'Mannequin SVG must use crispEdges pixel-art rendering');
+  assert.strictEqual(mannequinSvg.querySelectorAll('[data-mannequin-zone]').length, 3, 'Mannequin SVG must preserve all 3 clickable zones');
+  actions.fleeCombat();
+});
+
+registerTest('Tier 1', 'F22', 'T1-F22-3', 'Boss Phase-2 Enrage Aura (<50% HP) and Elemental Enemy VFX draw cleanly on Battle Canvas', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const av = env.window.GDL_AVATAR;
+  const art = getArt(env);
+  actions.startCombat('vorathax_dragon_eclipse');
+  const battleCanvas = env.document.getElementById('gdl-battle-canvas');
+  const bCtx = battleCanvas.getContext('2d');
+
+  const vorathax = Object.assign({}, art.CREATURES.find((c) => c.id === 'vorathax_dragon_eclipse'));
+  vorathax.maxHp = vorathax.hp;
+  vorathax.currentHp = Math.floor(vorathax.hp * 0.3);
+
+  bCtx.ops = [];
+  assert.doesNotThrow(() => {
+    av.drawCombatCreaturePixel(bCtx, 620, 140, vorathax, { attackZone: 'head', enemy: vorathax }, { now: 1200 });
+    av.drawPixelBattleFx(bCtx, 220, 120, 240, { type: 'enemyHit', alpha: 0.9, side: 'hero' }, { enemy: vorathax });
+  });
+  const enrageEllipses = bCtx.ops.filter((o) => o.op === 'ellipse').length;
+  const vfxRects = bCtx.ops.filter((o) => o.op === 'fillRect').length;
+  assert.ok(enrageEllipses >= 2, `Enraged boss must render pedestal + Phase-2 enrage ring (got ${enrageEllipses})`);
+  assert.ok(vfxRects > 80, `Enraged boss + elemental fire VFX must draw >80 pixel spans (got ${vfxRects})`);
+
+  const krystallos = Object.assign({}, art.CREATURES.find((c) => c.id === 'krystallos_soberano'));
+  assert.doesNotThrow(() => {
+    av.drawPixelBattleFx(bCtx, 220, 120, 240, { type: 'enemyHit', alpha: 0.85, side: 'hero' }, { enemy: krystallos });
+  });
+  actions.fleeCombat();
+});
+
+registerTest('Tier 1', 'F22', 'T1-F22-4', 'Crafting Workshop, Valor Arsenal, Fair of Wonders, Auction House and Item Inspector (#artifact_alt) hydrate Pixel-Art item icons', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+
+  // Item Inspector (#artifact_alt)
+  const inspector = env.document.getElementById('artifact_alt');
+  assert.ok(inspector && inspector.querySelector('.idc-pixel-icon'), 'Item inspector #artifact_alt must render pixel-art item icon');
+
+  ['professions', 'battlefields', 'fair', 'bank'].forEach((modalKey) => {
+    actions.openSpecialModal(modalKey);
+    const canvases = env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-item]');
+    assert.ok(canvases.length >= 2, `Modal '${modalKey}' must render hydrated <canvas data-pixel-item> icons (got ${canvases.length})`);
+    assert.ok(canvases[0].getContext('2d').ops.length > 10, `Modal '${modalKey}' pixel item canvas must be hydrated`);
+  });
+});
+
+registerTest('Tier 1', 'F22', 'T1-F22-5', 'Instances/Grotto modal renders 6 boss pixel portraits and Card Decks modal renders 6 procedural Pixel-Art Tarot deck icons', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+
+  actions.openSpecialModal('instances');
+  const instBossCanvases = env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-creature]');
+  assert.strictEqual(instBossCanvases.length, 6, `Instances modal must render 6 boss pixel portraits (got ${instBossCanvases.length})`);
+  assert.ok(instBossCanvases[0].getContext('2d').ops.length > 20, 'Instance boss portrait canvas must be hydrated');
+
+  actions.openSpecialModal('decks');
+  const deckCanvases = env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-card]');
+  assert.strictEqual(deckCanvases.length, 6, `Card Decks modal must render 6 Tarot pixel card canvases (got ${deckCanvases.length})`);
+  deckCanvases.forEach((cv) => {
+    assert.ok(cv.getContext('2d').ops.length > 20, `Tarot deck ${cv.getAttribute('data-pixel-card')} must be hydrated`);
+  });
+});
+
+registerTest('Tier 1', 'F22', 'T1-F22-6', 'Biblioteca de Faeo modal renders interactive Pixel-Art Bestiary & Character Gallery with all 13 NPCs and 28 Creatures hydrated', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.openSpecialModal('library');
+
+  const npcGallery = env.document.querySelector('[data-testid="biblioteca-npc-gallery"]');
+  const bestiaryGallery = env.document.querySelector('[data-testid="biblioteca-creature-bestiary"]');
+  assert.ok(npcGallery && bestiaryGallery, 'Biblioteca modal must render both NPC gallery and Creature bestiary containers');
+
+  const npcCanvases = npcGallery.querySelectorAll('canvas[data-pixel-npc]');
+  const crCanvases = bestiaryGallery.querySelectorAll('canvas[data-pixel-creature]');
+  assert.strictEqual(npcCanvases.length, 13, `Biblioteca NPC gallery must render all 13 NPCs (got ${npcCanvases.length})`);
+  assert.strictEqual(crCanvases.length, 28, `Biblioteca Bestiary must render all 28 Creatures/Bosses (got ${crCanvases.length})`);
+  assert.ok(npcCanvases[0].getContext('2d').ops.length > 20, 'Biblioteca NPC portrait must be hydrated');
+  assert.ok(crCanvases[27].getContext('2d').ops.length > 20, 'Biblioteca Malakor boss portrait must be hydrated');
 });
 
 /* ==========================================================================

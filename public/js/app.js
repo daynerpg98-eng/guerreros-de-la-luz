@@ -62,6 +62,8 @@ window.GDL_APP = (function () {
           hair: 'castano',
           eyes: 'zafiro',
           facial: 'none',
+          body: 'guerrero',
+          hairstyle: 'corto',
           hideHelm: false
         },
         baseStats: {
@@ -920,9 +922,17 @@ window.GDL_APP = (function () {
 
     setHeroAppearance(key, val) {
       if (!state.hero.appearance) {
-        state.hero.appearance = { skin: 'claro', hair: 'castano', eyes: 'zafiro', facial: 'none', hideHelm: false };
+        state.hero.appearance = {
+          skin: 'claro',
+          hair: 'castano',
+          eyes: 'zafiro',
+          facial: 'none',
+          body: 'guerrero',
+          hairstyle: 'corto',
+          hideHelm: false
+        };
       }
-      if (!['skin', 'hair', 'eyes', 'facial', 'hideHelm'].includes(key)) return false;
+      if (!['skin', 'hair', 'eyes', 'facial', 'body', 'hairstyle', 'hideHelm'].includes(key)) return false;
       state.hero.appearance[key] = key === 'hideHelm' ? Boolean(val) : String(val);
       if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
         window.GDL_AVATAR.triggerEquipFlash('raro');

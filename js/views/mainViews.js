@@ -608,7 +608,7 @@ window.GDL_MAIN_VIEWS = (function () {
           qty <= 0 ? 'disabled' : ''
         } title="${it.name}: ${it.desc}">
             <span class="flask-hotkey">${idx + 1}</span>
-            <span class="flask-glass-orb">${it.icon}</span>
+            <span class="flask-glass-orb"><canvas class="flask-pixel-icon pixel-art-canvas" width="28" height="28" data-pixel-item="${it.id}" aria-label="${it.name}"></canvas></span>
             <span class="flask-label">${it.name.split(' ')[0]} (x${qty})</span>
           </button>
         `;
@@ -744,28 +744,29 @@ window.GDL_MAIN_VIEWS = (function () {
 
         <!-- LOWER TACTICAL CONSOLE: 3-ZONE ILLUMINATED ANATOMICAL MANNEQUIN + SHIELD POSTURES + CRYSTAL POTIONS -->
         <div class="tactical-zones-grid skeuo-dwar-tactical-console" data-testid="anatomical-tactical-console">
-          <!-- ILLUMINATED 3-ZONE ANATOMICAL MANNEQUIN (CABEZA, TORSO, PIERNAS) -->
+          <!-- ILLUMINATED 3-ZONE PIXEL-ART KNIGHT MANNEQUIN (CABEZA, TORSO, PIERNAS) -->
           <div class="zone-panel skeuo-mannequin-panel">
             <div class="zone-panel-title">🎯 Maniquí Anatómico (3 Zonas)</div>
             <div class="anatomical-mannequin-stage">
-              <svg viewBox="0 0 120 175" class="anatomical-mannequin-svg" role="img" aria-label="Maniquí Anatómico Iluminado de 3 Zonas">
-                <!-- HEAD ZONE -->
+              <svg viewBox="0 0 120 175" shape-rendering="crispEdges" class="anatomical-mannequin-svg" role="img" aria-label="Maniquí Anatómico Pixel-Art de 3 Zonas">
+                <!-- HEAD ZONE: Pixel-Art Plumed Greathelm -->
                 <g class="mannequin-zone ${atkZ === 'head' ? 'zone-atk-glow' : ''} ${defZ === 'head' ? 'zone-def-glow' : ''}" data-mannequin-zone="head">
-                  <circle cx="60" cy="26" r="18"></circle>
-                  <path d="M47 22 L73 22 M52 29 L68 29" stroke-width="1.5"></path>
-                  <text x="60" y="29" text-anchor="middle" class="mannequin-zone-tag">C</text>
+                  <path d="M54 4 H66 V10 H72 V14 H76 V20 H78 V34 H74 V40 H68 V44 H52 V40 H46 V34 H42 V20 H44 V14 H48 V10 H54 Z"></path>
+                  <path d="M46 22 H74 M60 12 V38 M50 28 H70" fill="none" stroke-width="2"></path>
+                  <text x="60" y="34" text-anchor="middle" class="mannequin-zone-tag">C</text>
                 </g>
-                <!-- TORSO ZONE -->
+                <!-- TORSO ZONE: Pixel-Art Pauldrons, Cuirass & Belt -->
                 <g class="mannequin-zone ${atkZ === 'torso' ? 'zone-atk-glow' : ''} ${defZ === 'torso' ? 'zone-def-glow' : ''}" data-mannequin-zone="torso">
-                  <polygon points="34,48 86,48 78,108 42,108"></polygon>
-                  <line x1="60" y1="52" x2="60" y2="104" stroke-width="1.5"></line>
+                  <path d="M40 48 H80 V52 H96 V60 H98 V74 H88 V70 H84 V94 H80 V106 H40 V94 H36 V70 H32 V74 H22 V60 H24 V52 H40 Z"></path>
+                  <path d="M42 94 H78 M60 52 V92 M44 64 H76" fill="none" stroke-width="2"></path>
                   <text x="60" y="82" text-anchor="middle" class="mannequin-zone-tag">T</text>
                 </g>
-                <!-- LEGS ZONE -->
+                <!-- LEGS ZONE: Pixel-Art Cuisses, Knee Guards & Sabatons -->
                 <g class="mannequin-zone ${atkZ === 'legs' ? 'zone-atk-glow' : ''} ${defZ === 'legs' ? 'zone-def-glow' : ''}" data-mannequin-zone="legs">
-                  <rect x="42" y="112" width="15" height="54" rx="4"></rect>
-                  <rect x="63" y="112" width="15" height="54" rx="4"></rect>
-                  <text x="60" y="142" text-anchor="middle" class="mannequin-zone-tag">P</text>
+                  <path d="M40 110 H56 V136 H58 V146 H56 V160 H60 V168 H36 V160 H40 V146 H38 V136 H40 Z"></path>
+                  <path d="M64 110 H80 V136 H82 V146 H80 V160 H84 V168 H60 V160 H64 V146 H62 V136 H64 Z"></path>
+                  <path d="M40 138 H56 M64 138 H80" fill="none" stroke-width="2"></path>
+                  <text x="60" y="144" text-anchor="middle" class="mannequin-zone-tag">P</text>
                 </g>
               </svg>
               <div class="mannequin-legend">

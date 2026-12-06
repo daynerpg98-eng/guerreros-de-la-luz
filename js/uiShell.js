@@ -538,8 +538,21 @@ window.GDL_UI = (function () {
       const activeHair = curApp.hair || 'castano';
       const activeEyes = curApp.eyes || (h.faction === 'khair' ? 'oro' : 'zafiro');
       const activeFacial = curApp.facial || 'none';
+      const activeBody = curApp.body || 'guerrero';
+      const activeHairstyle = curApp.hairstyle || 'corto';
 
       appPanel.innerHTML = `
+        <div class="app-cust-row">
+          <span class="app-cust-label">Complexión</span>
+          <div class="app-swatch-group">
+            ${(appOpts.body || [])
+              .map(
+                (o) =>
+                  `<button class="app-pill-btn ${activeBody === o.id ? 'active' : ''}" data-app-key="body" data-app-val="${o.id}">${o.label}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
         <div class="app-cust-row">
           <span class="app-cust-label">Piel</span>
           <div class="app-swatch-group">
@@ -558,6 +571,17 @@ window.GDL_UI = (function () {
               .map(
                 (o) =>
                   `<button class="app-swatch-btn ${activeHair === o.id ? 'active' : ''}" style="background:${o.swatch}" data-app-key="hair" data-app-val="${o.id}" title="${o.label}"></button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="app-cust-row">
+          <span class="app-cust-label">Peinado</span>
+          <div class="app-swatch-group">
+            ${(appOpts.hairstyle || [])
+              .map(
+                (o) =>
+                  `<button class="app-pill-btn ${activeHairstyle === o.id ? 'active' : ''}" data-app-key="hairstyle" data-app-val="${o.id}">${o.label}</button>`
               )
               .join('')}
           </div>
@@ -914,7 +938,7 @@ window.GDL_UI = (function () {
             <span>⚜️ RELIQUIA DE ASTERIA • ${(selItem.rarity || 'común').toUpperCase()} ⚜️</span>
           </div>
           <div class="idc-header">
-            <span class="idc-title">${selItem.icon} ${selItem.name}</span>
+            <span class="idc-title">${renderItemIconHtml(selItem, 'idc-pixel-icon', selItem.icon)} ${selItem.name}</span>
             <span class="idc-price">${ART.formatCurrencyBadge(Math.floor(selItem.price * 0.5))}</span>
           </div>
           <div class="idc-stats">${statsLine}</div>

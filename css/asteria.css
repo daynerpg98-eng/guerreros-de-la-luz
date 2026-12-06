@@ -3982,3 +3982,71 @@ canvas.inv-icon-img {
 .asteria-full-chat-dock {
   display: none !important;
 }
+
+/* ==========================================================================
+   PHASE 4: PIXEL-ART FLASKS, INSPECTOR ICON & BIBLIOTECA BESTIARY GALLERY
+   ========================================================================== */
+.flask-pixel-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  margin: 0 auto;
+}
+
+.idc-pixel-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 5px;
+  border-radius: 3px;
+  background: rgba(10, 8, 12, 0.72);
+  border: 1px solid rgba(212, 168, 67, 0.45);
+  padding: 1px;
+}
+
+.bestiary-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bestiary-card-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 6px;
+  background: rgba(16, 12, 10, 0.88);
+  border: 1px solid rgba(140, 106, 37, 0.55);
+  border-radius: 5px;
+  text-align: center;
+}
+
+.bestiary-card-mini.is-boss {
+  border-color: rgba(230, 72, 59, 0.75);
+  background: linear-gradient(180deg, rgba(48, 16, 14, 0.85), rgba(16, 12, 10, 0.92));
+}
+
+.bestiary-card-mini canvas {
+  width: 56px;
+  height: 56px;
+  border-radius: 4px;
+  border: 1px solid rgba(212, 168, 67, 0.45);
+  background: #0d0a0c;
+}
+
+.bestiary-card-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  line-height: 1.2;
+}
+
+.bestiary-card-meta {
+  font-size: 9px;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+

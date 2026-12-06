@@ -311,7 +311,7 @@ window.GDL_SPECIAL_MODALS = (function () {
 
       return `
         <div class="modal-shop-row rarity-border-${resItem.rarity}">
-          <div class="shop-item-icon">${resItem.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="42" height="42" data-pixel-item="${resItem.id}" aria-label="${resItem.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${rec.name} <span class="entity-badge">${profObj ? profObj.name : rec.prof} Nv.${rec.minProfLevel || 1}</span></div>
             <div class="shop-item-desc">${resItem.desc}</div>
@@ -796,7 +796,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         (state.hero.valor || 0) >= entry.minValor;
       return `
         <div class="modal-shop-row rarity-border-${it.rarity}">
-          <div class="shop-item-icon">${it.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="42" height="42" data-pixel-item="${it.id}" aria-label="${it.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${it.name}</div>
             <div class="shop-item-stats">Requiere: ${entry.minValor} Valor • Coste: 🏅 ${entry.trophyCost} Monedas Trofeo</div>
@@ -1013,6 +1013,14 @@ window.GDL_SPECIAL_MODALS = (function () {
      ------------------------------------------------------------------------ */
   function renderInstancesAndGrottoModal(state, actions) {
     const now = Date.now();
+    const INSTANCE_BOSS_MAP = {
+      gruta_grot: 'krystallos_soberano',
+      casa_abandonada: 'espectro_arboleda',
+      santuario_elfico: 'sylvaris_archidruida',
+      guarida_krets: 'oso_runico',
+      colmena_zigred: 'escorpion_prisma',
+      refugio_elemental: 'elemental_escarcha'
+    };
     const instancesHtml = ART.INSTANCES.map((inst) => {
       const cdUntil =
         (state.instances && state.instances.cooldowns && state.instances.cooldowns[inst.id]) ||
@@ -1026,10 +1034,11 @@ window.GDL_SPECIAL_MODALS = (function () {
       const dropsStr = inst.drops
         .map((id) => (ART.ARTIFACTS[id] ? `${ART.ARTIFACTS[id].icon} ${ART.ARTIFACTS[id].name}` : id))
         .join(' • ');
+      const bossId = INSTANCE_BOSS_MAP[inst.id] || 'krystallos_soberano';
 
       return `
         <div class="modal-shop-row ${inst.isFastFarm ? 'rarity-border-legendary' : 'rarity-border-epic'}">
-          <div class="shop-item-icon">${inst.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="48" height="48" data-pixel-creature="${bossId}" aria-label="${inst.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${inst.name} <span class="entity-badge">${inst.waves} Oleadas • Completada: ${clears}x</span></div>
             <div class="shop-item-stats">Recompensa: 💎 +${inst.diamondReward} Diamantes • +${ART.formatCurrencyBadge(
@@ -1188,7 +1197,7 @@ window.GDL_SPECIAL_MODALS = (function () {
 
       return `
         <div class="modal-shop-row ${isComplete ? 'rarity-border-legendary' : 'rarity-border-rare'}">
-          <div class="shop-item-icon">${dk.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="48" height="48" data-pixel-card="${dk.id}" aria-label="${dk.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${dk.name} <span class="entity-badge">Cartas: ${dState.cards}/${dk.totalCards} • Activada: ${dState.claims || 0}x</span></div>
             <div class="shop-item-stats">Pasiva al Completar: ${statsStr}</div>
@@ -1283,7 +1292,7 @@ window.GDL_SPECIAL_MODALS = (function () {
 
       return `
         <div class="modal-shop-row rarity-border-${it.rarity}">
-          <div class="shop-item-icon">${it.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="42" height="42" data-pixel-item="${it.id}" aria-label="${it.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${it.name} <span class="entity-badge">${fi.badge}</span></div>
             <div class="shop-item-desc">${it.desc}</div>
@@ -1369,7 +1378,7 @@ window.GDL_SPECIAL_MODALS = (function () {
       const bought = state.world.boughtAuctions && state.world.boughtAuctions[lst.id];
       return `
         <div class="modal-shop-row rarity-border-${it.rarity}">
-          <div class="shop-item-icon">${it.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="42" height="42" data-pixel-item="${it.id}" aria-label="${it.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${it.name} (x${lst.qty}) — <small>Vendedor: ${lst.seller}</small></div>
             <div class="shop-item-desc">${it.desc}</div>
@@ -1618,8 +1627,35 @@ window.GDL_SPECIAL_MODALS = (function () {
       `;
     }).join('');
 
+    const defeatedBosses = (state.world && (state.world.bossesDefeated || state.world.defeatedBosses)) || {};
+    const npcList = Object.values(ART.NPCS || {});
+    const npcsGalleryHtml = npcList
+      .map(
+        (n) => `
+        <div class="bestiary-card-mini" data-gallery-npc="${n.id}">
+          <canvas class="pixel-art-canvas" width="66" height="66" data-pixel-npc="${n.id}" aria-label="${n.name}"></canvas>
+          <div class="bestiary-card-name">${n.name}</div>
+          <div class="bestiary-card-meta">${n.role || 'Maestre de Asteria'}</div>
+        </div>
+      `
+      )
+      .join('');
+
+    const creaturesGalleryHtml = (ART.CREATURES || [])
+      .map((c) => {
+        const isDefeated = Boolean(defeatedBosses[c.id]);
+        return `
+          <div class="bestiary-card-mini ${c.isBoss ? 'is-boss' : ''}" data-gallery-creature="${c.id}">
+            <canvas class="pixel-art-canvas" width="66" height="66" data-pixel-creature="${c.id}" aria-label="${c.name}"></canvas>
+            <div class="bestiary-card-name">${c.isBoss ? '👑 ' : ''}${c.name}</div>
+            <div class="bestiary-card-meta">Nv.${c.level} • ❤️ ${c.hp} • ⚔️ ${c.atk}${isDefeated ? ' • ✓' : ''}</div>
+          </div>
+        `;
+      })
+      .join('');
+
     const body = openModalShell(
-      `<span>📚 Biblioteca de Faeo (library.php) y Acertijos de Balagur (Конкурсы Балагуров)</span>`,
+      `<span>📚 Biblioteca de Faeo (library.php), Bestiario Pixel-Art y Acertijos de Balagur</span>`,
       `
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.templo_antiguo}')">
           <div class="npc-hd-banner-overlay"></div>
@@ -1627,12 +1663,22 @@ window.GDL_SPECIAL_MODALS = (function () {
             <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="alquimista_selene" aria-label="Alquimista Selene"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
-            <span class="scene-subtitle-pill">Códices de Faeo • Mentores • Orden de los Balagures</span>
-            <h3>Enciclopedia Imperial de Asteria y Concursos de Balagur</h3>
-            <p class="npc-quote-text">Responde a los acertijos oficiales de los Balagures sobre la historia de Ogriy y Khair, La Gruta (ГРОТ), el Anillo Anti-XP y la Reputación de Tahúr para ganar Diamantes e Influencia de Arkona.</p>
+            <span class="scene-subtitle-pill">Códices de Faeo • 13 Maestres • 28 Criaturas y Jefes • Orden de los Balagures</span>
+            <h3>Enciclopedia Imperial de Asteria, Bestiario Vivo y Concursos de Balagur</h3>
+            <p class="npc-quote-text">Responde a los acertijos oficiales de los Balagures y explora la galería completa de personajes y criaturas de Asteria generados 100% mediante código en Pixel-Art HD.</p>
           </div>
         </div>
         <div class="modal-shop-grid">${riddlesHtml}</div>
+
+        <div class="modal-section-header" style="margin-top:14px">
+          <span>🏛️ Galería de Personajes y Maestres de Asteria (${npcList.length})</span>
+        </div>
+        <div class="bestiary-gallery-grid" data-testid="biblioteca-npc-gallery">${npcsGalleryHtml}</div>
+
+        <div class="modal-section-header" style="margin-top:14px">
+          <span>🐉 Bestiario Oficial de Faeo — Criaturas y Jefes de Eclipse (${(ART.CREATURES || []).length})</span>
+        </div>
+        <div class="bestiary-gallery-grid" data-testid="biblioteca-creature-bestiary">${creaturesGalleryHtml}</div>
       `
     );
 

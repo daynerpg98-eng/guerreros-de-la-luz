@@ -87,6 +87,16 @@ window.GDL_AVATAR = (function () {
       { id: 'none', label: 'Limpio' },
       { id: 'beard', label: 'Barba' },
       { id: 'scar', label: 'Cicatriz' }
+    ],
+    body: [
+      { id: 'guerrero', label: 'Guerrero' },
+      { id: 'valkiria', label: 'Valkiria' },
+      { id: 'coloso', label: 'Coloso' }
+    ],
+    hairstyle: [
+      { id: 'corto', label: 'Corto' },
+      { id: 'largo', label: 'Largo' },
+      { id: 'cresta', label: 'Cresta' }
     ]
   };
 
@@ -449,6 +459,8 @@ window.GDL_AVATAR = (function () {
         : PAL.hair_ogriy;
 
     const eyeColor = EYE_COLORS[eyeKey] || (faction === 'khair' ? '#ffae33' : '#61e4ff');
+    const body = app.body || 'guerrero';
+    const hairstyle = app.hairstyle || 'corto';
 
     return {
       faction,
@@ -460,10 +472,12 @@ window.GDL_AVATAR = (function () {
       injured: Boolean(hero.injury),
       antiXp: Boolean(hero.antiXp || hero.antiXpActive || eq.ring === 'anillo_anti_xp'),
       weaponGlow,
-      appearance: { skin: skinKey, hair: hairKey, eyes: eyeKey, facial, hideHelm },
+      appearance: { skin: skinKey, hair: hairKey, eyes: eyeKey, facial, body, hairstyle, hideHelm },
       skinRamp,
       hairRamp,
       eyeColor,
+      body,
+      hairstyle,
       hideHelm,
       cloak: eq.cloak ? { mat: pickMaterial(eq.cloak, faction === 'khair' ? 'crimson' : 'iron') } : null,
       boots: eq.boots ? { mat: pickMaterial(eq.boots, 'iron') } : null,
@@ -731,9 +745,20 @@ window.GDL_AVATAR = (function () {
       heroG.shadedLimb(cx + 15, shY + 8, cx + 15, shY + 16, 2.0, skinRamp);
     }
 
+    const bodyType = (loadout.appearance && loadout.appearance.body) || 'guerrero';
+    const hairStyle = (loadout.appearance && loadout.appearance.hairstyle) || 'corto';
+    const torsoWDelta = bodyType === 'coloso' ? 4 : bodyType === 'valkiria' ? -3 : 0;
+    const waistWDelta = bodyType === 'coloso' ? 3 : bodyType === 'valkiria' ? -4 : 0;
+    const pauldronOff = bodyType === 'coloso' ? 2 : bodyType === 'valkiria' ? -1 : 0;
+
+    // Back flowing long hair behind neck & shoulders when bareheaded/crowned
+    if (!isKhair && hairStyle === 'largo' && (!loadout.helm || loadout.hideHelm || loadout.helm.type === 'crown' || loadout.helm.type === 'diadem')) {
+      heroG.shadedTaper(cx, 22 + headDy, 14, 17, 17, hairRamp, false);
+    }
+
     // Sculpted Trapezius Slope & V-Taper Gambeson Torso
-    heroG.shadedTaper(cx, 33 + bodyDy, 9, 21, 5, PAL.cloth, true);
-    heroG.shadedTaper(cx, 37 + bodyDy, 21, 14, 21, PAL.cloth, false);
+    heroG.shadedTaper(cx, 33 + bodyDy, 9 + Math.max(0, torsoWDelta - 1), 21 + torsoWDelta, 5, PAL.cloth, true);
+    heroG.shadedTaper(cx, 37 + bodyDy, 21 + torsoWDelta, 14 + waistWDelta, 21, PAL.cloth, false);
     // Gambeson quilted vertical stitching & collar lacing
     heroG.vline(cx - 5, 39 + bodyDy, 14, PAL.cloth.d);
     heroG.vline(cx + 5, 39 + bodyDy, 14, PAL.cloth.d);
@@ -773,7 +798,7 @@ window.GDL_AVATAR = (function () {
       heroG.line(cx + 6, 20 + headDy, cx + 10, 15 + headDy, PAL.obsidian.l);
       heroG.set(cx + 9, 13 + headDy, fissureCol);
     } else {
-      // Ogriy Human Warrior: layered windswept knight hair, strong brow, expressive eyes
+      // Ogriy Human Warrior: expressive eyes & selectable hairstyles (Corto / Largo / Cresta)
       heroG.hline(cx - 4, 23 + headDy, 3, hairRamp.d);
       heroG.hline(cx + 2, 23 + headDy, 3, hairRamp.d);
       heroG.set(cx - 3, 24 + headDy, '#181c29');
@@ -781,15 +806,29 @@ window.GDL_AVATAR = (function () {
       heroG.set(cx + 2, 24 + headDy, eyeCol);
       heroG.set(cx + 3, 24 + headDy, '#181c29');
       heroG.vline(cx, 25 + headDy, 2, skinRamp.d);
-      heroG.hline(cx - 2, 29 + headDy, 4, skinRamp.d);
-      // Layered Wind-Swept Heroic Hair with Sideburns & Specular Strands
-      heroG.shadedEllipse(cx, 20 + headDy, 6.2, 3.3, hairRamp);
-      heroG.vline(cx - 5, 20 + headDy, 6, hairRamp.d);
-      heroG.vline(cx + 5, 20 + headDy, 6, hairRamp.d);
-      heroG.line(cx - 4, 21 + headDy, cx - 1, 22 + headDy, hairRamp.m);
-      heroG.line(cx + 1, 20 + headDy, cx + 4, 22 + headDy, hairRamp.m);
-      heroG.hline(cx - 3, 18 + headDy, 5, hairRamp.l);
-      heroG.set(cx - 2, 17 + headDy, hairRamp.h);
+      heroG.hline(cx - 2, 29 + headDy, 4, bodyType === 'valkiria' ? '#b35b5b' : skinRamp.d);
+
+      if (hairStyle === 'cresta') {
+        // Fierce Warrior War-Crest / Mohawk
+        heroG.shadedTaper(cx, 13 + headDy, 2, 6, 8, hairRamp, true);
+        heroG.hline(cx - 4, 20 + headDy, 9, hairRamp.d);
+        heroG.vline(cx, 14 + headDy, 5, hairRamp.h);
+      } else if (hairStyle === 'largo') {
+        // Flowing Long Locks framing cheeks & cascading over collar
+        heroG.shadedEllipse(cx, 19 + headDy, 6.6, 3.6, hairRamp);
+        heroG.shadedCylinder(cx - 7, 20 + headDy, 3, 15, hairRamp, false);
+        heroG.shadedCylinder(cx + 5, 20 + headDy, 3, 15, hairRamp, false);
+        heroG.hline(cx - 3, 18 + headDy, 7, hairRamp.h);
+      } else {
+        // Layered Wind-Swept Heroic Short Hair
+        heroG.shadedEllipse(cx, 20 + headDy, 6.2, 3.3, hairRamp);
+        heroG.vline(cx - 5, 20 + headDy, 6, hairRamp.d);
+        heroG.vline(cx + 5, 20 + headDy, 6, hairRamp.d);
+        heroG.line(cx - 4, 21 + headDy, cx - 1, 22 + headDy, hairRamp.m);
+        heroG.line(cx + 1, 20 + headDy, cx + 4, 22 + headDy, hairRamp.m);
+        heroG.hline(cx - 3, 18 + headDy, 5, hairRamp.l);
+        heroG.set(cx - 2, 17 + headDy, hairRamp.h);
+      }
     }
 
     // Optional Facial Hair (Warrior Beard) or Battle Scar
@@ -842,7 +881,7 @@ window.GDL_AVATAR = (function () {
         loadout.chest.type === 'crystal_plate';
       const trim = isOrnate || loadout.chest.mat === 'gold' || loadout.chest.mat === 'solar' ? PAL.gold : PAL.steel;
 
-      heroG.shadedTaper(cx, 35 + bodyDy, 22, 15, 22, cRamp, true);
+      heroG.shadedTaper(cx, 35 + bodyDy, 22 + torsoWDelta, 15 + waistWDelta, 22, cRamp, true);
       heroG.hline(cx - 7, 35 + bodyDy, 15, trim.l);
       heroG.hline(cx - 5, 36 + bodyDy, 11, trim.h);
       heroG.hline(cx - 8, 43 + bodyDy, 17, cRamp.d);
@@ -899,24 +938,26 @@ window.GDL_AVATAR = (function () {
     if (loadout.pauldrons) {
       const pRamp = PAL[loadout.pauldrons.mat] || PAL.iron;
       const trim = loadout.pauldrons.mat === 'crimson' || loadout.pauldrons.mat === 'solar' || loadout.pauldrons.mat === 'gold' ? PAL.gold : PAL.steel;
-      heroG.shadedEllipse(cx - 13, 38 + bodyDy, 5.8, 4.6, pRamp);
-      heroG.shadedEllipse(cx + 13, 38 + bodyDy, 5.8, 4.6, pRamp);
-      heroG.hline(cx - 18, 41 + bodyDy, 10, trim.l);
-      heroG.hline(cx + 9, 41 + bodyDy, 10, trim.l);
-      heroG.hline(cx - 17, 43 + bodyDy, 8, pRamp.d);
-      heroG.hline(cx + 10, 43 + bodyDy, 8, pRamp.d);
+      const pRx = 5.8 + (bodyType === 'coloso' ? 1.2 : bodyType === 'valkiria' ? -0.8 : 0);
+      const pRy = 4.6 + (bodyType === 'coloso' ? 0.8 : 0);
+      heroG.shadedEllipse(cx - (13 + pauldronOff), 38 + bodyDy, pRx, pRy, pRamp);
+      heroG.shadedEllipse(cx + (13 + pauldronOff), 38 + bodyDy, pRx, pRy, pRamp);
+      heroG.hline(cx - (18 + pauldronOff), 41 + bodyDy, 10, trim.l);
+      heroG.hline(cx + (9 + pauldronOff), 41 + bodyDy, 10, trim.l);
+      heroG.hline(cx - (17 + pauldronOff), 43 + bodyDy, 8, pRamp.d);
+      heroG.hline(cx + (10 + pauldronOff), 43 + bodyDy, 8, pRamp.d);
 
       if (loadout.pauldrons.type === 'spiked') {
-        heroG.line(cx - 15, 34 + bodyDy, cx - 20, 30 + bodyDy, trim.h);
-        heroG.line(cx - 14, 35 + bodyDy, cx - 19, 31 + bodyDy, trim.m);
-        heroG.line(cx + 15, 34 + bodyDy, cx + 20, 30 + bodyDy, trim.h);
-        heroG.line(cx + 14, 35 + bodyDy, cx + 19, 31 + bodyDy, trim.m);
+        heroG.line(cx - (15 + pauldronOff), 34 + bodyDy, cx - (20 + pauldronOff), 30 + bodyDy, trim.h);
+        heroG.line(cx - (14 + pauldronOff), 35 + bodyDy, cx - (19 + pauldronOff), 31 + bodyDy, trim.m);
+        heroG.line(cx + (15 + pauldronOff), 34 + bodyDy, cx + (20 + pauldronOff), 30 + bodyDy, trim.h);
+        heroG.line(cx + (14 + pauldronOff), 35 + bodyDy, cx + (19 + pauldronOff), 31 + bodyDy, trim.m);
       } else if (loadout.pauldrons.type === 'lion') {
-        heroG.set(cx - 14, 38 + bodyDy, '#fff7ba');
-        heroG.set(cx + 14, 38 + bodyDy, '#fff7ba');
+        heroG.set(cx - (14 + pauldronOff), 38 + bodyDy, '#fff7ba');
+        heroG.set(cx + (14 + pauldronOff), 38 + bodyDy, '#fff7ba');
       } else if (loadout.pauldrons.type === 'druid') {
-        heroG.set(cx - 14, 37 + bodyDy, '#7effad');
-        heroG.set(cx + 14, 37 + bodyDy, '#7effad');
+        heroG.set(cx - (14 + pauldronOff), 37 + bodyDy, '#7effad');
+        heroG.set(cx + (14 + pauldronOff), 37 + bodyDy, '#7effad');
       }
     }
 
@@ -1528,6 +1569,10 @@ window.GDL_AVATAR = (function () {
     const hairRamp = loadout.hairRamp || (isKhair ? PAL.obsidian : PAL.hair_ogriy);
     const eyeCol = loadout.eyeColor || (isKhair ? '#ff7438' : '#61e4ff');
     const facial = (loadout.appearance && loadout.appearance.facial) || 'none';
+    const bodyType = loadout.body || (loadout.appearance && loadout.appearance.body) || 'guerrero';
+    const hairstyle = loadout.hairstyle || (loadout.appearance && loadout.appearance.hairstyle) || 'corto';
+    const torsoWDelta = bodyType === 'valkiria' ? -2 : bodyType === 'coloso' ? 2 : 0;
+    const pauldronDelta = bodyType === 'valkiria' ? -0.6 : bodyType === 'coloso' ? 0.8 : 0;
 
     heroG.ellipse(cx, 62, 14, 2.6, 'rgba(6,4,4,0.65)');
 
@@ -1576,22 +1621,22 @@ window.GDL_AVATAR = (function () {
       loadout.chest && (loadout.chest.mat === 'crimson' || loadout.chest.mat === 'solar' || loadout.chest.mat === 'gold')
         ? PAL.gold
         : PAL.steel;
-    heroG.shadedTaper(cx, 25 + dy, 16, 13, 19, cRamp, true);
-    heroG.hline(cx - 6, 25 + dy, 13, cTrim.l);
+    heroG.shadedTaper(cx, 25 + dy, 16 + torsoWDelta, 13 + torsoWDelta, 19, cRamp, true);
+    heroG.hline(cx - 6 - Math.floor(torsoWDelta / 2), 25 + dy, 13 + torsoWDelta, cTrim.l);
     if (loadout.chest) {
       heroG.rect(cx + 1, 30 + dy, 4, 4, isKhair ? '#ff644a' : cTrim.h);
-      heroG.hline(cx - 5, 36 + dy, 11, cRamp.d);
+      heroG.hline(cx - 5, 36 + dy, 11 + Math.floor(torsoWDelta / 2), cRamp.d);
     }
     const btRamp = loadout.belt ? PAL[loadout.belt.mat] || PAL.leather : PAL.leather;
-    heroG.shadedCylinder(cx - 6, 40 + dy, 14, 4, btRamp, true);
+    heroG.shadedCylinder(cx - 6 - Math.floor(torsoWDelta / 2), 40 + dy, 14 + torsoWDelta, 4, btRamp, true);
     heroG.rect(cx + 1, 40 + dy, 3, 4, PAL.gold.l);
 
     // --- Pauldrons ---
     if (loadout.pauldrons) {
       const pRamp = PAL[loadout.pauldrons.mat] || PAL.iron;
       const pTrim = loadout.pauldrons.mat === 'crimson' || loadout.pauldrons.mat === 'solar' ? PAL.gold : PAL.steel;
-      heroG.shadedEllipse(cx - 8, 27 + dy, 4.6, 3.8, pRamp);
-      heroG.shadedEllipse(cx + 7, 27 + dy, 4.8, 4.0, pRamp);
+      heroG.shadedEllipse(cx - 8 - Math.floor(torsoWDelta / 2), 27 + dy, 4.6 + pauldronDelta, 3.8 + pauldronDelta * 0.6, pRamp);
+      heroG.shadedEllipse(cx + 7 + Math.floor(torsoWDelta / 2), 27 + dy, 4.8 + pauldronDelta, 4.0 + pauldronDelta * 0.6, pRamp);
       heroG.hline(cx + 3, 30 + dy, 8, pTrim.l);
       if (loadout.pauldrons.type === 'spiked') {
         heroG.line(cx - 10, 24 + dy, cx - 14, 20 + dy, pTrim.h);
@@ -1601,6 +1646,12 @@ window.GDL_AVATAR = (function () {
 
     // --- Head & Helmet (100% CLEAR & READABLE facing RIGHT!) ---
     heroG.shadedCylinder(cx - 1, 21 + headDy, 4, 4, skinRamp);
+    if (hairstyle === 'largo' && (!loadout.helm || loadout.hideHelm || loadout.helm.type === 'crown' || loadout.helm.type === 'diadem')) {
+      const hWave = idleFrame & 1;
+      heroG.shadedTaper(cx - 5, 13 + headDy, 5, 6, 13, hairRamp, true);
+      heroG.line(cx - 7, 18 + headDy, cx - 11 - hWave, 25 + headDy, hairRamp.m);
+      heroG.line(cx - 6, 17 + headDy, cx - 9 - hWave, 24 + headDy, hairRamp.l);
+    }
     heroG.shadedEllipse(cx + 1, 16 + headDy, 5.2, 5.6, skinRamp);
     const visorCol = eyeCol;
 
@@ -1610,6 +1661,9 @@ window.GDL_AVATAR = (function () {
       const hTrim = hType === 'crimson_helm' || hType === 'greathelm' ? PAL.gold : PAL.steel;
       if (hType === 'crown' || hType === 'diadem') {
         heroG.shadedEllipse(cx, 13 + headDy, 5.2, 2.8, hairRamp);
+        if (hairstyle === 'cresta') {
+          heroG.shadedTaper(cx, 7 + headDy, 3, 5, 6, hairRamp, true);
+        }
         heroG.hline(cx - 4, 12 + headDy, 10, hTrim.l);
         heroG.vline(cx - 2, 8 + headDy, 4, hTrim.h);
         heroG.vline(cx + 1, 7 + headDy, 5, hTrim.h);
@@ -1639,8 +1693,14 @@ window.GDL_AVATAR = (function () {
         heroG.line(cx + 3, 12 + headDy, cx + 6, 7 + headDy, PAL.obsidian.l);
         fxG.hline(cx + 2, 16 + headDy, 3, eyeCol);
       } else {
-        heroG.shadedEllipse(cx, 12 + headDy, 5.5, 2.8, hairRamp);
-        heroG.vline(cx - 4, 12 + headDy, 5, hairRamp.d);
+        if (hairstyle === 'cresta') {
+          heroG.shadedTaper(cx, 6 + headDy, 3, 6, 7, hairRamp, true);
+          heroG.hline(cx - 2, 12 + headDy, 6, hairRamp.l);
+          heroG.line(cx - 1, 7 + headDy, cx + 1, 11 + headDy, hairRamp.h);
+        } else {
+          heroG.shadedEllipse(cx, 12 + headDy, 5.5, 2.8, hairRamp);
+          heroG.vline(cx - 4, 12 + headDy, hairstyle === 'largo' ? 9 : 5, hairRamp.d);
+        }
         heroG.set(cx + 3, 16 + headDy, eyeCol);
       }
       if (facial === 'beard') {
@@ -2011,12 +2071,18 @@ window.GDL_AVATAR = (function () {
     ctx.restore();
   }
 
-  function drawPixelBattleFx(ctx, targetX, targetY, canvasH, flashEffect) {
+  function drawPixelBattleFx(ctx, targetX, targetY, canvasH, flashEffect, combatState) {
     if (!flashEffect || flashEffect.alpha <= 0.04) return;
     const a = Math.min(1, flashEffect.alpha);
     const px = 4;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+
+    const enemyId = String((combatState && combatState.enemy && combatState.enemy.id) || '').toLowerCase();
+    const isEnemyStrike = flashEffect.side === 'hero';
+    const isCrystalEnemy = /krystallos|golem|elemental|leviatan|escorpion|serpiente/.test(enemyId);
+    const isArcaneEnemy = /sylvaris|devorador|espectro|centinela_sombra|sirena/.test(enemyId);
+    const isFireEnemy = /vorathax|malakor|mirmidon|caballero_ceniza/.test(enemyId);
 
     if (flashEffect.type === 'super') {
       // Stepped Retro Pixel Golden Lightning Pillar
@@ -2027,13 +2093,22 @@ window.GDL_AVATAR = (function () {
         ctx.fillStyle = `rgba(255, 252, 210, ${a})`;
         ctx.fillRect(Math.round(targetX + zig - px), y, px * 3, px * 2);
       }
-    } else if (flashEffect.type === 'spell') {
-      // Pixelated Expanding Sapphire Rune Ring
-      const r = Math.round((1.1 - a) * 56 + 16);
+    } else if (flashEffect.type === 'spell' || (isEnemyStrike && (isCrystalEnemy || isArcaneEnemy))) {
+      // Pixelated Expanding Arcane / Crystal / Eldritch Rune Ring
+      const r = Math.round((1.1 - a) * 58 + 16);
+      const ringCol = isEnemyStrike && isArcaneEnemy ? `rgba(180, 96, 255, ${a})` : `rgba(74, 212, 255, ${a})`;
       for (let i = 0; i < 16; i++) {
         const ang = (i / 16) * Math.PI * 2;
-        ctx.fillStyle = i % 2 === 0 ? `rgba(220, 252, 255, ${a})` : `rgba(74, 192, 240, ${a})`;
+        ctx.fillStyle = i % 2 === 0 ? `rgba(235, 252, 255, ${a})` : ringCol;
         ctx.fillRect(Math.round(targetX + Math.cos(ang) * r), Math.round(targetY + Math.sin(ang) * r), px, px);
+      }
+    } else if (isEnemyStrike && isFireEnemy) {
+      // Blazing Magma / Eclipse Flame Burst
+      const r = Math.round((1.1 - a) * 52 + 12);
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? `rgba(255, 218, 92, ${a})` : `rgba(255, 72, 36, ${a})`;
+        ctx.fillRect(Math.round(targetX + Math.cos(ang) * r), Math.round(targetY + Math.sin(ang) * r), px * 2, px);
       }
     }
 
@@ -2041,8 +2116,12 @@ window.GDL_AVATAR = (function () {
     const mainCol =
       flashEffect.type === 'super'
         ? `rgba(255, 242, 150, ${a})`
-        : flashEffect.type === 'spell'
+        : flashEffect.type === 'spell' || (isEnemyStrike && isCrystalEnemy)
         ? `rgba(110, 232, 255, ${a})`
+        : isEnemyStrike && isArcaneEnemy
+        ? `rgba(196, 120, 255, ${a})`
+        : isEnemyStrike && isFireEnemy
+        ? `rgba(255, 118, 36, ${a})`
         : `rgba(255, 110, 88, ${a})`;
     for (let i = -8; i <= 8; i++) {
       ctx.fillStyle = Math.abs(i) < 3 ? `rgba(255, 255, 255, ${a})` : mainCol;
@@ -2682,6 +2761,21 @@ window.GDL_AVATAR = (function () {
       const fx = new PixelGrid(gW, gH);
       renderCreatureToGrid(g, fx, en, f, isAttacking);
       g.applyOutline('#0a080c');
+
+      const isEnraged = isBoss && en.maxHp > 0 && en.currentHp !== undefined && en.currentHp < en.maxHp * 0.5;
+      if (isEnraged) {
+        ctx.strokeStyle = f % 2 === 0 ? '#ff4b3e' : '#ffcf4d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 66, 58 + (f & 1) * 6, 12, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 14; k++) {
+          const sx = 12 + ((k * 11 + f * 5) % 52);
+          const sy = 58 - ((k * 7 + f * 6) % 48);
+          fx.set(sx, sy, k % 2 === 0 ? '#fff29c' : '#ff3d3d');
+          fx.set(sx, sy - 1, k % 3 === 0 ? '#ff8b2e' : '#ff2e4c');
+        }
+      }
 
       if (isHit) {
         const flashCol = Math.floor(now / 60) % 2 === 0 ? '#ffffff' : '#ff6b6b';
@@ -3662,6 +3756,155 @@ window.GDL_AVATAR = (function () {
     fx.flushToCanvas(ctx, ox, oy, scale);
   }
 
+  /* ============================================================================
+     17. PROCEDURAL PIXEL-ART COLLECTIBLE TAROT CARD DECKS (20×24 CACHED)
+     ============================================================================ */
+  const _cardIconCache = {};
+
+  function getCachedCardIconGrids(deckId) {
+    const key = String(deckId || 'baraja_recursos');
+    if (_cardIconCache[key]) return _cardIconCache[key];
+
+    const g = new PixelGrid(20, 24);
+    const fx = new PixelGrid(20, 24);
+
+    // Subtle fanned second card behind to read instantly as a collectible deck
+    g.rect(5, 3, 13, 19, '#1a1412');
+    g.hline(5, 3, 13, PAL.gold.d);
+    g.vline(17, 3, 19, PAL.gold.d);
+    g.hline(5, 21, 13, PAL.gold.d);
+
+    // Theme colors per deck
+    let bgDark = '#152d1c';
+    let bgMid = '#1f442a';
+    let trim = PAL.gold;
+    if (key === 'mecenas_ii') {
+      bgDark = '#102247';
+      bgMid = '#1a3975';
+    } else if (key === 'clanes_asteria') {
+      bgDark = '#3a0e12';
+      bgMid = '#5c171d';
+    } else if (key === 'dones_dragon') {
+      bgDark = '#290d0b';
+      bgMid = '#4c1810';
+    } else if (key === 'baraja_efimera') {
+      bgDark = '#1c1238';
+      bgMid = '#2f1e5e';
+      trim = PAL.steel;
+    } else if (key === 'baraja_sheara') {
+      bgDark = '#3d280b';
+      bgMid = '#6b4914';
+      trim = PAL.solar;
+    }
+
+    // Front card body (x:2..14, y:1..19 => 13x19)
+    g.rect(2, 1, 13, 19, bgMid);
+    g.rect(3, 2, 11, 17, bgDark);
+    // Dithered subtle card vignette
+    for (let y = 3; y <= 17; y++) {
+      for (let x = 4; x <= 12; x++) {
+        if ((x + y) % 2 === 0 && (y < 5 || y > 15)) {
+          g.set(x, y, bgMid);
+        }
+      }
+    }
+
+    // Ornate filigree border + corner studs
+    g.hline(2, 1, 13, trim.l);
+    g.hline(2, 19, 13, trim.m);
+    g.vline(2, 1, 19, trim.l);
+    g.vline(14, 1, 19, trim.d);
+    g.set(3, 2, trim.h);
+    g.set(13, 2, trim.h);
+    g.set(3, 18, trim.h);
+    g.set(13, 18, trim.h);
+
+    // Distinct central handcrafted pixel sigil per deck (centered at x=8, y=10)
+    if (key === 'baraja_recursos') {
+      // Glowing Emerald Herb & Luminita Crystal sheaf
+      g.shadedTaper(8, 5, 2, 7, 5, PAL.emerald, true);
+      g.shadedTaper(8, 10, 7, 2, 5, PAL.emerald, false);
+      g.line(5, 14, 11, 14, PAL.gold.l);
+      g.line(8, 13, 8, 16, PAL.gold.m);
+      fx.set(7, 8, '#ffffff');
+      fx.set(8, 7, '#a8ffd0');
+    } else if (key === 'mecenas_ii') {
+      // Faceted Imperial Diamond + Ruby Crown
+      g.hline(6, 5, 5, PAL.gold.l);
+      g.set(6, 4, PAL.gold.h);
+      g.set(8, 3, PAL.gold.h);
+      g.set(10, 4, PAL.gold.h);
+      g.shadedTaper(8, 7, 3, 8, 4, PAL.ice, true);
+      g.shadedTaper(8, 11, 8, 2, 5, PAL.ice, false);
+      fx.set(7, 9, '#ffffff');
+      fx.set(9, 10, '#61e4ff');
+      fx.set(8, 5, '#ff4d5a');
+    } else if (key === 'clanes_asteria') {
+      // Crossed Blades behind Heraldic Gold-Rimmed Shield
+      g.line(4, 5, 12, 15, PAL.steel.h);
+      g.line(12, 5, 4, 15, PAL.steel.l);
+      g.shadedTaper(8, 6, 7, 5, 5, PAL.crimson, true);
+      g.shadedTaper(8, 11, 5, 1, 5, PAL.crimson, false);
+      g.vline(8, 7, 7, PAL.gold.h);
+      g.hline(6, 10, 5, PAL.gold.l);
+      fx.set(8, 9, '#fff7ba');
+    } else if (key === 'dones_dragon') {
+      // Fierce Dragon Crest & Ember Flame
+      g.line(4, 5, 6, 8, PAL.gold.h);
+      g.line(12, 5, 10, 8, PAL.gold.h);
+      g.shadedTaper(8, 7, 8, 5, 5, PAL.crimson, true);
+      g.shadedTaper(8, 12, 5, 2, 4, PAL.crimson, false);
+      g.set(6, 9, '#ffdf5e');
+      g.set(10, 9, '#ffdf5e');
+      fx.set(6, 9, '#fff7ba');
+      fx.set(10, 9, '#fff7ba');
+      fx.line(7, 15, 9, 15, '#ff6d2e');
+      fx.set(8, 16, '#ffd245');
+    } else if (key === 'baraja_efimera') {
+      // Starry Astral Starburst & Crescent Moon
+      g.vline(8, 5, 11, PAL.violet.h);
+      g.hline(4, 10, 9, PAL.violet.h);
+      g.line(5, 7, 11, 13, PAL.violet.l);
+      g.line(11, 7, 5, 13, PAL.violet.l);
+      g.shadedEllipse(8, 10, 2.2, 2.2, PAL.gold);
+      fx.set(8, 10, '#ffffff');
+      fx.set(5, 5, '#b8a8ff');
+      fx.set(11, 15, '#b8a8ff');
+    } else {
+      // baraja_sheara: Radiant Sun of Goddess Sheara (8 rays + divine solar disc)
+      g.vline(8, 4, 13, PAL.solar.h);
+      g.hline(4, 10, 9, PAL.solar.h);
+      g.line(5, 7, 11, 13, PAL.gold.l);
+      g.line(11, 7, 5, 13, PAL.gold.l);
+      g.shadedEllipse(8, 10, 3.0, 3.0, PAL.solar);
+      fx.rect(7, 9, 3, 3, '#fff9d6');
+      fx.set(8, 10, '#ffffff');
+    }
+
+    g.applyOutline('#0a080c');
+    const entry = { g, fx };
+    _cardIconCache[key] = entry;
+    return entry;
+  }
+
+  function drawPixelCardIcon(canvasOrId, deckId) {
+    const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+
+    const { g, fx } = getCachedCardIconGrids(deckId);
+    const scale = Math.max(1, Math.floor(Math.min(w / 20, h / 24)));
+    const ox = Math.floor((w - 20 * scale) / 2);
+    const oy = Math.floor((h - 24 * scale) / 2);
+    g.flushToCanvas(ctx, ox, oy, scale);
+    fx.flushToCanvas(ctx, ox, oy, scale);
+  }
+
   function hydratePixelPortraits(rootEl) {
     const scope = rootEl || document;
     if (!scope || !scope.querySelectorAll) return;
@@ -3700,6 +3943,10 @@ window.GDL_AVATAR = (function () {
       const it = (art.ARTIFACTS && art.ARTIFACTS[iid]) || { id: iid };
       drawPixelItemIcon(cv, it);
     });
+
+    scope.querySelectorAll('canvas[data-pixel-card]').forEach((cv) => {
+      drawPixelCardIcon(cv, cv.getAttribute('data-pixel-card'));
+    });
   }
 
   const API = {
@@ -3724,6 +3971,7 @@ window.GDL_AVATAR = (function () {
     drawPetPortrait,
     drawDisciplePortrait,
     drawPixelItemIcon,
+    drawPixelCardIcon,
     hydratePixelPortraits,
     drawPixelBattleFx,
     drawHeroPortrait,
