@@ -115,191 +115,23 @@ window.GDL_COMBAT_CANVAS = (function () {
   }
 
   /* ------------------------------------------------------------------------
-     DRAW ARTICULATED HERO KNIGHT & PAINTED PORTRAIT MEDALLION
+     DRAW HD PROCEDURAL PIXEL-ART HERO KNIGHT IN BATTLE STANCE (NO STATIC JPG)
      ------------------------------------------------------------------------ */
-  function drawHeroCombatant(ctx, x, y, bob, combatState, stanceColor) {
-    const appState = window.GDL_APP && typeof window.GDL_APP.getState === 'function'
-      ? window.GDL_APP.getState()
-      : null;
-    const hero = (appState && appState.hero) || { name: 'Aethelgard', faction: 'ogriy', combatStyle: 'titan', level: 1 };
-    const eq = (appState && appState.equipment) || {};
-    const isKhair = hero.faction === 'khair';
-    const heroImg = loadImg(isKhair ? COMBAT_SPRITE_PATHS.hero_magmar : COMBAT_SPRITE_PATHS.hero_ogriy);
+  function drawHeroCombatant(ctx, x, y, now, combatState, stanceColor) {
+    const appState =
+      window.GDL_APP && typeof window.GDL_APP.getState === 'function'
+        ? window.GDL_APP.getState()
+        : null;
 
-    ctx.save();
-    ctx.translate(x, y);
-
-    // 1. Tactical Runic Pedestal
-    ctx.strokeStyle = stanceColor;
-    ctx.lineWidth = 2.5;
-    ctx.fillStyle = isKhair ? 'rgba(230, 72, 59, 0.22)' : 'rgba(212, 168, 67, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, 66, 76, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner glowing rune circle
-    ctx.strokeStyle = 'rgba(244, 208, 104, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(0, 66, 56, 12, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 2. HD Painted Hero Card Frame (Left-back of pedestal)
-    const cardW = 104;
-    const cardH = 136;
-    const cardX = -68;
-    const cardY = -74 + bob * 0.5;
-
-    ctx.fillStyle = '#120e0a';
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
-      ctx.drawImage(heroImg, cardX + 2, cardY + 2, cardW - 4, cardH - 4);
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawCombatHero === 'function') {
+      window.GDL_AVATAR.drawCombatHero(ctx, x, y, combatState, appState, {
+        now,
+        lunge: heroLungeOffset,
+        hitShake: heroHitShake,
+        flash: flashEffect,
+        stanceColor
+      });
     }
-    ctx.strokeStyle = isKhair ? '#e6483b' : '#f4d068';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(cardX, cardY, cardW, cardH);
-
-    // Corner bronze rivets on portrait frame
-    ctx.fillStyle = '#f4d068';
-    ctx.fillRect(cardX - 2, cardY - 2, 5, 5);
-    ctx.fillRect(cardX + cardW - 3, cardY - 2, 5, 5);
-    ctx.fillRect(cardX - 2, cardY + cardH - 3, 5, 5);
-    ctx.fillRect(cardX + cardW - 3, cardY + cardH - 3, 5, 5);
-
-    // 3. Full Articulated Armored Knight Sprite in Foreground (Right of Portrait)
-    const kx = 18;
-    const ky = 2 + bob;
-
-    // Flowing Crimson / Obsidian Cloak
-    ctx.fillStyle = isKhair ? '#4d0e0a' : '#5e140f';
-    ctx.strokeStyle = '#d4a843';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(kx - 14, ky - 34);
-    ctx.lineTo(kx - 36, ky + 48);
-    ctx.lineTo(kx + 8, ky + 48);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Armored Legs & Greaves
-    ctx.fillStyle = isKhair ? '#2b1b17' : '#4a3822';
-    ctx.strokeStyle = '#f4d068';
-    ctx.lineWidth = 1.6;
-    ctx.fillRect(kx - 13, ky + 16, 10, 36);
-    ctx.strokeRect(kx - 13, ky + 16, 10, 36);
-    ctx.fillRect(kx + 3, ky + 16, 10, 36);
-    ctx.strokeRect(kx + 3, ky + 16, 10, 36);
-
-    // Plate Cuirass (Torso)
-    ctx.fillStyle = isKhair ? '#331712' : '#4f3b1d';
-    ctx.strokeStyle = '#f4d068';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(kx - 18, ky - 30);
-    ctx.lineTo(kx + 18, ky - 30);
-    ctx.lineTo(kx + 14, ky + 18);
-    ctx.lineTo(kx - 14, ky + 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Solar / Magmar Chest Emblem
-    ctx.fillStyle = isKhair ? '#ff594a' : '#ffe07d';
-    ctx.beginPath();
-    ctx.arc(kx, ky - 10, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Pauldrons (Shoulder Guards)
-    ctx.fillStyle = isKhair ? '#4a1812' : '#6b4f23';
-    ctx.beginPath();
-    ctx.arc(kx - 19, ky - 26, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(kx + 19, ky - 26, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Helmet & Glowing Visor
-    ctx.fillStyle = isKhair ? '#2e1613' : '#574120';
-    ctx.beginPath();
-    ctx.arc(kx, ky - 45, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Visor Eyes
-    ctx.fillStyle = isKhair ? '#ff6452' : '#58d5ff';
-    ctx.fillRect(kx - 2, ky - 47, 10, 3);
-
-    // Helmet Plume / Crest
-    ctx.fillStyle = isKhair ? '#ff4f3d' : '#f4d068';
-    ctx.beginPath();
-    ctx.moveTo(kx - 8, ky - 56);
-    ctx.lineTo(kx + 2, ky - 67);
-    ctx.lineTo(kx + 10, ky - 55);
-    ctx.closePath();
-    ctx.fill();
-
-    // Equipped Greatsword / Battleaxe (Raised toward Enemy)
-    ctx.save();
-    ctx.translate(kx + 24, ky - 8);
-    ctx.rotate(heroLungeOffset > 2 ? 0.45 : -0.25);
-    ctx.fillStyle = isKhair ? '#ff8b73' : '#fff5c2';
-    ctx.strokeStyle = '#f4d068';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-3, 10);
-    ctx.lineTo(-5, -52);
-    ctx.lineTo(0, -66);
-    ctx.lineTo(5, -52);
-    ctx.lineTo(3, 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Crossguard
-    ctx.fillStyle = '#d4a843';
-    ctx.fillRect(-11, 7, 22, 4);
-    ctx.restore();
-
-    // Equipped Lion Shield (Positioned at Defend Zone: Head / Torso / Legs)
-    const defZone = combatState.defendZone || 'torso';
-    const shieldOffsetY = defZone === 'head' ? -36 : defZone === 'legs' ? 20 : -8;
-    ctx.save();
-    ctx.translate(kx + 10, ky + shieldOffsetY);
-    ctx.fillStyle = isKhair ? '#3d1410' : '#3b2b15';
-    ctx.strokeStyle = '#4ed679';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-12, -16);
-    ctx.lineTo(12, -16);
-    ctx.lineTo(10, 5);
-    ctx.lineTo(0, 18);
-    ctx.lineTo(-10, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#4ed679';
-    ctx.font = 'bold 9px Cinzel, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🛡️', 0, -1);
-    ctx.restore();
-
-    // Nameplate under Hero Pedestal
-    ctx.fillStyle = 'rgba(10, 8, 6, 0.9)';
-    ctx.fillRect(-76, 56, 152, 18);
-    ctx.strokeStyle = stanceColor;
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-76, 56, 152, 18);
-    ctx.fillStyle = '#fff5d6';
-    ctx.font = 'bold 10px Cinzel, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`⚜️ ${hero.name} [GUARDIA: ${defZone.toUpperCase()}]`, 0, 65);
-
-    ctx.restore();
   }
 
   /* ------------------------------------------------------------------------
@@ -508,7 +340,7 @@ window.GDL_COMBAT_CANVAS = (function () {
     ctx.ellipse(w * 0.5, h * 0.84, w * 0.44, 30, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Hero Combatant (Left Side: Full Portrait + Articulated Armored Knight)
+    // 2. Hero Combatant (Left Side: 100% Code-Rendered HD Procedural Pixel-Art Hero)
     const heroX = w * 0.23 + heroLungeOffset + heroShakeX;
     const heroY = h * 0.54;
     const stance = combatState.stance || 'guardia_solar';
@@ -519,43 +351,20 @@ window.GDL_COMBAT_CANVAS = (function () {
         ? '#4ed679'
         : '#4ac0f0';
 
-    drawHeroCombatant(ctx, heroX, heroY, bob, combatState, stanceColor);
+    drawHeroCombatant(ctx, heroX, heroY, now, combatState, stanceColor);
 
-    // 2b. Summoned Morok / Mount & Disciple Companions alongside Hero
+    // 2b. Pixel-Art Summoned Morok / Mount & Disciple Companions alongside Hero
     if (combatState.summonedMorok && combatState.summonedMorok.hp > 0) {
       const m = combatState.summonedMorok;
-      ctx.save();
-      ctx.fillStyle = 'rgba(16, 12, 9, 0.88)';
-      ctx.strokeStyle = '#ff8c24';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(heroX + 94, heroY + 12 - bob * 0.7, 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = '24px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(m.icon || '🔥', heroX + 94, heroY + 12 - bob * 0.7);
-      ctx.font = 'bold 9.5px Cinzel, serif';
-      ctx.fillStyle = '#f4d068';
-      ctx.fillText(`${m.name.split(' ')[0]} (${m.hp}HP)`, heroX + 94, heroY + 42);
-      ctx.restore();
+      if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawCombatMountPixel === 'function') {
+        window.GDL_AVATAR.drawCombatMountPixel(ctx, heroX + 94, heroY + 26, m, now);
+      }
     }
 
     if (combatState.activeDiscipleIcon) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(16, 12, 9, 0.88)';
-      ctx.strokeStyle = '#4ac0f0';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(heroX - 96, heroY + 18, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = '18px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(combatState.activeDiscipleIcon, heroX - 96, heroY + 18);
-      ctx.restore();
+      if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawCombatDisciplePixel === 'function') {
+        window.GDL_AVATAR.drawCombatDisciplePixel(ctx, heroX - 90, heroY + 26, combatState.activeDiscipleIcon, now);
+      }
     }
 
     // 3. Enemy Combatant (Right Side: Full Painted Creature Portrait + Articulated Creature + 3-Zone Reticle)
@@ -599,43 +408,13 @@ window.GDL_COMBAT_CANVAS = (function () {
     }
     ctx.restore();
 
-    // 5. Dynamic Weapon Slash / Super-Blow Lightning Pillar / Spell Shockwave FX
+    // 5. Crisp Retro Pixel-Art Weapon Slash / Super-Blow Lightning / Spell Shockwave FX
     if (flashEffect && flashEffect.alpha > 0.03) {
       const targetX = flashEffect.side === 'enemy' ? enemyX - 24 : heroX + 18;
       const targetY = flashEffect.side === 'enemy' ? enemyY - 8 : heroY - 8;
-      ctx.save();
-
-      if (flashEffect.type === 'super') {
-        // Golden Solar Pillar & Shockwave Ring
-        const pillarGrad = ctx.createLinearGradient(targetX - 35, 0, targetX + 35, 0);
-        pillarGrad.addColorStop(0, 'rgba(244, 208, 104, 0)');
-        pillarGrad.addColorStop(0.5, `rgba(255, 235, 140, ${flashEffect.alpha * 0.85})`);
-        pillarGrad.addColorStop(1, 'rgba(244, 208, 104, 0)');
-        ctx.fillStyle = pillarGrad;
-        ctx.fillRect(targetX - 35, 0, 70, h);
-      } else if (flashEffect.type === 'spell') {
-        // Arcane Sapphire Shockwave Circle
-        ctx.strokeStyle = `rgba(74, 192, 240, ${flashEffect.alpha})`;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.arc(targetX, targetY, (1.1 - flashEffect.alpha) * 65 + 15, 0, Math.PI * 2);
-        ctx.stroke();
+      if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawPixelBattleFx === 'function') {
+        window.GDL_AVATAR.drawPixelBattleFx(ctx, targetX, targetY, h, flashEffect);
       }
-
-      ctx.strokeStyle =
-        flashEffect.type === 'super'
-          ? `rgba(255, 232, 130, ${flashEffect.alpha})`
-          : flashEffect.type === 'spell'
-          ? `rgba(90, 215, 255, ${flashEffect.alpha})`
-          : `rgba(255, 95, 75, ${flashEffect.alpha})`;
-      ctx.lineWidth = flashEffect.type === 'super' ? 6 : 4;
-      ctx.beginPath();
-      ctx.moveTo(targetX - 46, targetY - 40);
-      ctx.lineTo(targetX + 46, targetY + 40);
-      ctx.moveTo(targetX + 46, targetY - 40);
-      ctx.lineTo(targetX - 46, targetY + 40);
-      ctx.stroke();
-      ctx.restore();
       flashEffect.alpha *= 0.85;
     }
 

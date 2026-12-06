@@ -1481,6 +1481,128 @@ registerTest('Tier 1', 'F18', 'T1-F18-8', 'All Paper Doll SVGs match 100% byte-f
   }
 });
 
+// --- Feature 19: HD Procedural Pixel-Art Hero Redesign (Paper Doll + Combat + Portraits) ---
+registerTest('Tier 1', 'F19', 'T1-F19-1', 'Hero Paper Doll renders 260x420 HD procedural pixel-art canvas with interactive poses (idle/attack/victory)', () => {
+  const env = createGameEnv();
+  const canvas = env.document.getElementById('gdl-hero-avatar-canvas');
+  assert.ok(canvas, '#gdl-hero-avatar-canvas must exist');
+  assert.strictEqual(canvas.width, 260, 'Paper Doll pixel canvas width must be 260');
+  assert.strictEqual(canvas.height, 420, 'Paper Doll pixel canvas height must be 420');
+  assert.ok(canvas.classList.contains('paperdoll-pixel-canvas'), 'Canvas must be visible pixel-art stage');
+
+  const av = env.window.GDL_HERO_PIXEL;
+  assert.ok(av && typeof av.setPaperDollPose === 'function', 'window.GDL_HERO_PIXEL API must be exposed');
+  const ctx = canvas.getContext('2d');
+  ctx.ops = [];
+  av.setPaperDollPose('attack');
+  av.drawHeroAvatar('gdl-hero-avatar-canvas', getState(env), { pose: 'attack', frame: 2 });
+  assert.strictEqual(av.getPaperDollPose(), 'attack');
+  const rectOps = ctx.ops.filter((o) => o.op === 'fillRect').length;
+  assert.ok(rectOps > 120, `HD Pixel-Art Paper Doll must emit >120 RLE pixel fillRect ops (got ${rectOps})`);
+
+  const poseBtns = env.document.querySelectorAll('#paperdoll-pose-bar [data-hero-pose]');
+  assert.strictEqual(poseBtns.length, 4, 'Pose bar must expose Guardia, Embate, Conjuro, and Victoria buttons');
+  av.setPaperDollPose('cast');
+  assert.strictEqual(av.getPaperDollPose(), 'cast', 'Cast pose must be supported');
+});
+
+registerTest('Tier 1', 'F19', 'T1-F19-2', 'GDL_HERO_PIXEL.resolveLoadout maps factions, styles, mounts, and distinct weapon/armor archetypes', () => {
+  const env = createGameEnv();
+  const av = env.window.GDL_HERO_PIXEL;
+  const state = getState(env);
+  state.hero.faction = 'khair';
+  state.hero.combatStyle = 'destructor';
+  state.mounts.active = 'ignifer';
+  state.equipment.weapon = 'hacha_runica';
+  state.equipment.armor = 'carmesi_peto';
+  state.equipment.helm = 'corona_soberano_luz';
+  state.equipment.shield = 'egida_eterna_helion';
+
+  const loadout = av.resolveLoadout(state);
+  assert.strictEqual(loadout.faction, 'khair');
+  assert.strictEqual(loadout.style, 'destructor');
+  assert.strictEqual(loadout.mount, 'ignifer');
+  assert.strictEqual(loadout.weapon.type, 'axe');
+  assert.strictEqual(loadout.chest.type, 'crimson_plate');
+  assert.strictEqual(loadout.helm.type, 'crown');
+  assert.strictEqual(loadout.shield.type, 'helion');
+});
+
+registerTest('Tier 1', 'F19', 'T1-F19-3', 'Combat stage renders Hero 100% with procedural pixel-art code (no hero JPG drawImage) and pixel canvas header portrait', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.startCombat('centinela_sombra');
+  env.stepAnimationFrames(2);
+
+  const battleCanvas = env.document.getElementById('gdl-battle-canvas');
+  assert.ok(battleCanvas, '#gdl-battle-canvas must exist');
+  const bCtx = battleCanvas.getContext('2d');
+  const heroJpgDraws = bCtx.ops.filter((o) => o.op === 'drawImage' && /hero_(paladin|magmar)\.jpg/i.test(String(o.src || '')));
+  assert.strictEqual(heroJpgDraws.length, 0, 'Combat canvas must NOT draw static hero JPG images for the Hero');
+  const pixelRects = bCtx.ops.filter((o) => o.op === 'fillRect').length;
+  assert.ok(pixelRects > 100, `Combat battle canvas must render pixel-art Hero via fillRect spans (got ${pixelRects})`);
+
+  const headerPortrait = env.document.getElementById('gdl-combat-header-hero-portrait');
+  assert.ok(headerPortrait && headerPortrait.tagName === 'CANVAS', 'Combat header Hero portrait must be a procedural <canvas>');
+  assert.ok(headerPortrait.getContext('2d').ops.length > 30, 'Combat header Hero pixel portrait must be drawn');
+});
+
+registerTest('Tier 1', 'F19', 'T1-F19-4', 'Hero Profile modal renders procedural pixel portrait and Paper Doll SVGs use crispEdges pixel rendering', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.openSpecialModal('profile');
+  const profileCanvas = env.document.getElementById('gdl-profile-hero-canvas');
+  assert.ok(profileCanvas && profileCanvas.tagName === 'CANVAS', 'Profile modal must render #gdl-profile-hero-canvas');
+  assert.ok(profileCanvas.getContext('2d').ops.length > 40, 'Profile Hero pixel portrait must draw pixel spans');
+
+  ['base_guerrero.svg', 'crimson_chest.svg', 'icons/crimson_weapon_icon.svg', 'icons/iron_helmet_icon.svg'].forEach((rel) => {
+    const svgText = fs.readFileSync(path.join(PUBLIC_DIR, 'assets', 'personaje', rel), 'utf8');
+    assert.ok(svgText.includes('shape-rendering="crispEdges"'), `${rel} must use crispEdges pixel-art SVG rendering`);
+  });
+});
+
+registerTest('Tier 1', 'F19', 'T1-F19-5', 'Hero Pixel-Art Appearance customizer (skin, hair, eyes, beard/scar, hideHelm) updates state, persists, and reflects in resolveLoadout', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const av = env.window.GDL_HERO_PIXEL;
+
+  actions.setHeroAppearance('skin', 'bronceado');
+  actions.setHeroAppearance('hair', 'platino');
+  actions.setHeroAppearance('eyes', 'amatista');
+  actions.setHeroAppearance('facial', 'beard');
+  actions.setHeroAppearance('hideHelm', true);
+
+  const state = getState(env);
+  const loadout = av.resolveLoadout(state);
+  assert.strictEqual(loadout.appearance.skin, 'bronceado');
+  assert.strictEqual(loadout.appearance.hair, 'platino');
+  assert.strictEqual(loadout.appearance.eyes, 'amatista');
+  assert.strictEqual(loadout.appearance.facial, 'beard');
+  assert.strictEqual(loadout.hideHelm, true);
+  assert.strictEqual(loadout.eyeColor, '#c084fc');
+
+  const appBtns = env.document.querySelectorAll('#hero-appearance-panel [data-app-key]');
+  assert.ok(appBtns.length >= 15, `Appearance panel must render >=15 interactive customization buttons (got ${appBtns.length})`);
+});
+
+registerTest('Tier 1', 'F19', 'T1-F19-6', 'Combat battle canvas renders summoned Ignifer/Mount, Disciple, and Super-Blow VFX via pixel-art engine', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const state = getState(env);
+  state.hero.copper = 10000;
+  actions.buyOrEquipMount('ignifer');
+  actions.startCombat('krystallos_soberano');
+  actions.summonMorokInCombat();
+  env.window.GDL_COMBAT_CANVAS.triggerCombatEffect('super', '-140', 'enemy', true);
+
+  const bCanvas = env.document.getElementById('gdl-battle-canvas');
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const fillRectCount = bCtx.ops.filter((o) => o.op === 'fillRect').length;
+  assert.ok(fillRectCount > 180, `Combat with Hero + Ignifer + Disciple + Super-Blow pixel VFX must draw >180 pixel fillRect spans (got ${fillRectCount})`);
+});
+
 /* ==========================================================================
    TIER 2 — BOUNDARY & CORNER CASES (17 Features x 5 Tests = 85 Tests)
    ========================================================================== */

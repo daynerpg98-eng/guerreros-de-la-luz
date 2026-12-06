@@ -57,6 +57,13 @@ window.GDL_APP = (function () {
         unbreakable: false,
         unbreakableBuff: false,
         injury: null,
+        appearance: {
+          skin: 'claro',
+          hair: 'castano',
+          eyes: 'zafiro',
+          facial: 'none',
+          hideHelm: false
+        },
         baseStats: {
           str: 11,
           agi: 9,
@@ -694,6 +701,9 @@ window.GDL_APP = (function () {
 
     recalcVitals(false);
     syncPaperDollGlobals();
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
+      window.GDL_AVATAR.triggerEquipFlash(it.rareza || it.rarity || 'comun');
+    }
     UI.AudioFX.strike();
     CHAT.addSystemMessage(`⚔️ Equipaste ${it.name || it.nombre} en [${rawSlot}].`);
     saveState();
@@ -726,6 +736,9 @@ window.GDL_APP = (function () {
 
     recalcVitals(false);
     syncPaperDollGlobals();
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
+      window.GDL_AVATAR.triggerEquipFlash('comun');
+    }
     UI.AudioFX.coin();
     CHAT.addSystemMessage(`📤 Desequipaste ${it ? it.name || it.nombre : itemId} de la ranura [${slot}].`);
     saveState();
@@ -903,6 +916,21 @@ window.GDL_APP = (function () {
 
     switchCombatStyle(styleId) {
       return actions.setCombatStyle(styleId);
+    },
+
+    setHeroAppearance(key, val) {
+      if (!state.hero.appearance) {
+        state.hero.appearance = { skin: 'claro', hair: 'castano', eyes: 'zafiro', facial: 'none', hideHelm: false };
+      }
+      if (!['skin', 'hair', 'eyes', 'facial', 'hideHelm'].includes(key)) return false;
+      state.hero.appearance[key] = key === 'hideHelm' ? Boolean(val) : String(val);
+      if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
+        window.GDL_AVATAR.triggerEquipFlash('raro');
+      }
+      UI.AudioFX.coin();
+      saveState();
+      renderAll();
+      return true;
     },
 
     toggleAntiXp(forceVal) {
@@ -2955,6 +2983,15 @@ window.GDL_APP = (function () {
     document.querySelectorAll('[data-module-tab]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-module-tab') === activeMod);
     });
+
+    if (window.GDL_AVATAR) {
+      if (activeMod === 'hero' && typeof window.GDL_AVATAR.startPaperDollLoop === 'function') {
+        window.GDL_AVATAR.drawHeroAvatar('gdl-hero-avatar-canvas', state);
+        window.GDL_AVATAR.startPaperDollLoop('gdl-hero-avatar-canvas', () => state);
+      } else if (typeof window.GDL_AVATAR.stopPaperDollLoop === 'function') {
+        window.GDL_AVATAR.stopPaperDollLoop();
+      }
+    }
   }
 
   function renderAll() {

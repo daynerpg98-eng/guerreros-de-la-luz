@@ -2557,6 +2557,14 @@ html, body {
   display: block;
 }
 
+.paperdoll-center-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .paperdoll-stage {
   position: relative;
   width: 260px;
@@ -2577,6 +2585,140 @@ html, body {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.paperdoll-pixel-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+  cursor: pointer;
+  display: block;
+}
+
+.pixel-art-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.paperdoll-pose-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 260px;
+}
+
+.paperdoll-pose-bar .pose-btn {
+  flex: 1;
+  padding: 4px 6px;
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  background: linear-gradient(180deg, #211a14 0%, #110d0a 100%);
+  border: 1px solid var(--bronze-subtle);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.paperdoll-pose-bar .pose-btn:hover {
+  color: var(--gold-bright);
+  border-color: var(--gold-aged);
+}
+
+.paperdoll-pose-bar .pose-btn.active {
+  color: #fff4cf;
+  background: linear-gradient(180deg, #543716 0%, #2a1909 100%);
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 8px rgba(244, 208, 104, 0.35), inset 0 1px 0 rgba(255, 240, 180, 0.25);
+}
+
+.paperdoll-pose-bar .pose-btn {
+  padding: 4px 3px;
+  font-size: 8.8px;
+}
+
+.paperdoll-pose-bar .pose-eye-btn {
+  flex: 0 0 28px;
+}
+
+.hero-appearance-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: rgba(12, 9, 7, 0.85);
+  border: 1px solid var(--bronze-subtle);
+  border-radius: 4px;
+}
+
+.app-cust-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.app-cust-label {
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  color: var(--gold-aged);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  min-width: 56px;
+}
+
+.app-swatch-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.app-swatch-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  border: 2px solid #2e241b;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.app-swatch-btn:hover {
+  transform: scale(1.12);
+  border-color: var(--gold-aged);
+}
+
+.app-swatch-btn.active {
+  border-color: #fff4cf;
+  box-shadow: 0 0 7px rgba(244, 208, 104, 0.7);
+  transform: scale(1.1);
+}
+
+.app-pill-btn {
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-family: var(--font-display);
+  color: var(--text-muted);
+  background: #1a140f;
+  border: 1px solid var(--bronze-subtle);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.app-pill-btn.active {
+  color: #fff4cf;
+  border-color: var(--gold-bright);
+  background: #3d2810;
 }
 
 .paperdoll-legacy-canvas {

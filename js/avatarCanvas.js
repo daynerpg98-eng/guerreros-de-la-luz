@@ -1,261 +1,2068 @@
 /* ==========================================================================
    GUERREROS DE LA LUZ — public/js/avatarCanvas.js
-   Dynamic Hero 12-Slot Paperdoll Canvas Renderer:
-   Reflects Faction (Ogriy vs Khair), Combat Style (Titán, Destructor, Sombra),
-   12 Equipment Slots (Helm, Pauldrons, Amulet, Weapon, Armor, Bracers,
-   Shield, Cloak, Cuisses, Ring, Belt, Boots) & Active Mount Aura (Ignifer).
+   HD Procedural Pixel-Art Hero Engine (window.GDL_AVATAR / window.GDL_HERO_PIXEL):
+   - 100% code-rendered 16/32-bit dark-fantasy pixel art (Blasphemous / Octopath /
+     Castlevania SotN inspired) with hue-shifted 5-stop shading ramps, 2x2 Bayer
+     dithering, cylindrical metallic lighting, and 1px crisp silhouette outlines.
+   - Cached Gothic Cathedral Alcove stone background + flickering 4-frame wall
+     torches, glowing rose window tracery, runic pedestal & mount auras.
+   - Dynamic 12-Slot Paper Doll Renderer (65x105 logical grid -> 260x420 @ 4x)
+     reflecting ALL 90+ items, Factions (Ogriy vs Khair), 3 Combat Styles
+     (Titán, Destructor, Sombra), Mount Auras (Ignifer, etc.), Socketed Runes,
+     Unbreakable Aura & Frame-by-Frame Retro RPG Animations (Guardia / Embate /
+     Victoria + Equip Shimmer FX).
+   - Dynamic 3/4 Right-Facing Battle Hero Renderer (72x72 logical grid -> 3x)
+     for the 60fps Tactical Combat Canvas with Idle, Attack Crescent Slash,
+     Super-Blow Lightning, Spell Cast, Hit Flash & 3-Zone Defend Guard.
+   - Dynamic HD Pixel-Art Hero Bust Portrait Renderer (Combat Header & Profile).
    ========================================================================== */
 
 window.GDL_AVATAR = (function () {
   'use strict';
 
-  function drawHeroAvatar(canvasId, state) {
+  /* ------------------------------------------------------------------------
+     1. HUE-SHIFTED 5-STOP DARK-FANTASY PIXEL PALETTES
+     o = outline/deepest, d = shadow, m = midtone, l = light, h = specular
+     ------------------------------------------------------------------------ */
+  const PAL = {
+    iron:       { o: '#12151d', d: '#2c3442', m: '#566478', l: '#8ea2ba', h: '#dcebf7' },
+    steel:      { o: '#141824', d: '#394457', m: '#6d8099', l: '#acc0da', h: '#f2f8ff' },
+    bronze:     { o: '#1f1209', d: '#543216', m: '#915e2a', l: '#cf954a', h: '#fae096' },
+    gold:       { o: '#261505', d: '#784a10', m: '#c78c20', l: '#f5cc4c', h: '#fff9c4' },
+    crimson:    { o: '#1a0307', d: '#5c0b16', m: '#a8182a', l: '#e33647', h: '#ff8f8f' },
+    leather:    { o: '#1a0f09', d: '#402617', m: '#6e452b', l: '#9c6c46', h: '#cc9f74' },
+    wood:       { o: '#1a1008', d: '#472c16', m: '#754b27', l: '#a3703f', h: '#d1a46e' },
+    emerald:    { o: '#081c12', d: '#14472c', m: '#237a4b', l: '#42b875', h: '#9bfac2' },
+    luminita:   { o: '#091b2b', d: '#144a6b', m: '#248ec2', l: '#63daff', h: '#e3fcff' },
+    obsidian:   { o: '#0b080e', d: '#211826', m: '#3d2f42', l: '#665066', h: '#ff7040' },
+    solar:      { o: '#291105', d: '#87400e', m: '#db8018', l: '#ffd647', h: '#fffde6' },
+    violet:     { o: '#160b26', d: '#3c1e66', m: '#6e3cab', l: '#a870e3', h: '#e6c7ff' },
+    cloth:      { o: '#0e0b0d', d: '#221c20', m: '#3b3136', l: '#594b52', h: '#7d6c75' },
+    skin_ogriy:   { o: '#3b1e14', d: '#7d4b34', m: '#bd805e', l: '#e6b18e', h: '#fae0c8' },
+    skin_bronze:  { o: '#2b150c', d: '#633720', m: '#995c3a', l: '#c4845e', h: '#e6b38e' },
+    skin_deep:    { o: '#1c0d08', d: '#452418', m: '#6e3d2b', l: '#945b42', h: '#ba8368' },
+    skin_pale:    { o: '#362d36', d: '#7a6c75', m: '#b5a6ad', l: '#decdd3', h: '#faf0f3' },
+    skin_khair:   { o: '#120709', d: '#2e161a', m: '#52292d', l: '#7d433e', h: '#ff7b3b' },
+    skin_khair_ash:{ o: '#0e0c10', d: '#29242e', m: '#4a4152', l: '#73667d', h: '#61d7ff' },
+    hair_ogriy:   { o: '#120a07', d: '#2e1a11', m: '#523221', l: '#7a4f36', h: '#a87756' },
+    hair_black:   { o: '#08070a', d: '#17151f', m: '#2b2838', l: '#49455c', h: '#73708c' },
+    hair_gold:    { o: '#2b1b0a', d: '#6e4918', m: '#b5842a', l: '#e8bd54', h: '#fff0a6' },
+    hair_silver:  { o: '#1c202b', d: '#4a5266', m: '#8591ab', l: '#c2cde3', h: '#f5f8ff' },
+    hair_crimson: { o: '#1f0509', d: '#590f19', m: '#9e1c2e', l: '#d93b4f', h: '#ff8c99' },
+    stone:        { o: '#0a0808', d: '#1c1715', m: '#302723', l: '#4c3f36', h: '#705e50' },
+    fire:         { o: '#5c1208', d: '#b8280e', m: '#f06618', l: '#ffba33', h: '#fff8c4' },
+    ice:          { o: '#0d2642', d: '#1f5587', m: '#3b95d6', l: '#82d7ff', h: '#ebfaff' }
+  };
+
+  const EYE_COLORS = {
+    zafiro:    '#61e4ff',
+    oro:       '#ffcf4d',
+    rubi:      '#ff4f5e',
+    esmeralda: '#59f299',
+    amatista:  '#c084fc'
+  };
+
+  const APPEARANCE_OPTIONS = {
+    skin: [
+      { id: 'claro', label: 'Claro', swatch: '#e6b18e' },
+      { id: 'bronceado', label: 'Bronce', swatch: '#c4845e' },
+      { id: 'moreno', label: 'Moreno', swatch: '#945b42' },
+      { id: 'palido', label: 'Lunar', swatch: '#decdd3' }
+    ],
+    hair: [
+      { id: 'castano', label: 'Castaño', swatch: '#7a4f36' },
+      { id: 'negro', label: 'Obsidiana', swatch: '#2b2838' },
+      { id: 'dorado', label: 'Solar', swatch: '#e8bd54' },
+      { id: 'platino', label: 'Platino', swatch: '#c2cde3' },
+      { id: 'carmesi', label: 'Carmesí', swatch: '#d93b4f' }
+    ],
+    eyes: [
+      { id: 'zafiro', label: 'Zafiro', swatch: '#61e4ff' },
+      { id: 'oro', label: 'Oro', swatch: '#ffcf4d' },
+      { id: 'rubi', label: 'Rubí', swatch: '#ff4f5e' },
+      { id: 'esmeralda', label: 'Esmeralda', swatch: '#59f299' },
+      { id: 'amatista', label: 'Amatista', swatch: '#c084fc' }
+    ],
+    facial: [
+      { id: 'none', label: 'Limpio' },
+      { id: 'beard', label: 'Barba' },
+      { id: 'scar', label: 'Cicatriz' }
+    ]
+  };
+
+  /* ------------------------------------------------------------------------
+     2. VIRTUAL PIXEL GRID WITH DITHERING, SHADING, AUTO-OUTLINE & RLE BLIT
+     ------------------------------------------------------------------------ */
+  const BAYER2 = [
+    [0, 2],
+    [3, 1]
+  ];
+
+  class PixelGrid {
+    constructor(w, h) {
+      this.w = w;
+      this.h = h;
+      this.data = new Array(w * h).fill(null);
+    }
+
+    copyFrom(other) {
+      const len = Math.min(this.data.length, other.data.length);
+      for (let i = 0; i < len; i++) this.data[i] = other.data[i];
+    }
+
+    set(x, y, col) {
+      const ix = x | 0;
+      const iy = y | 0;
+      if (ix < 0 || iy < 0 || ix >= this.w || iy >= this.h) return;
+      this.data[iy * this.w + ix] = col;
+    }
+
+    get(x, y) {
+      const ix = x | 0;
+      const iy = y | 0;
+      if (ix < 0 || iy < 0 || ix >= this.w || iy >= this.h) return null;
+      return this.data[iy * this.w + ix];
+    }
+
+    hline(x, y, len, col) {
+      const iy = y | 0;
+      if (iy < 0 || iy >= this.h || len <= 0) return;
+      const x0 = Math.max(0, x | 0);
+      const x1 = Math.min(this.w - 1, ((x | 0) + (len | 0)) - 1);
+      const row = iy * this.w;
+      for (let ix = x0; ix <= x1; ix++) this.data[row + ix] = col;
+    }
+
+    vline(x, y, len, col) {
+      const ix = x | 0;
+      if (ix < 0 || ix >= this.w || len <= 0) return;
+      const y0 = Math.max(0, y | 0);
+      const y1 = Math.min(this.h - 1, ((y | 0) + (len | 0)) - 1);
+      for (let iy = y0; iy <= y1; iy++) this.data[iy * this.w + ix] = col;
+    }
+
+    rect(x, y, w, h, col) {
+      for (let j = 0; j < h; j++) this.hline(x, y + j, w, col);
+    }
+
+    line(x0, y0, x1, y1, col) {
+      let ix0 = x0 | 0;
+      let iy0 = y0 | 0;
+      const ix1 = x1 | 0;
+      const iy1 = y1 | 0;
+      const dx = Math.abs(ix1 - ix0);
+      const dy = Math.abs(iy1 - iy0);
+      const sx = ix0 < ix1 ? 1 : -1;
+      const sy = iy0 < iy1 ? 1 : -1;
+      let err = dx - dy;
+      while (true) {
+        this.set(ix0, iy0, col);
+        if (ix0 === ix1 && iy0 === iy1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) {
+          err -= dy;
+          ix0 += sx;
+        }
+        if (e2 < dx) {
+          err += dx;
+          iy0 += sy;
+        }
+      }
+    }
+
+    ellipse(cx, cy, rx, ry, col) {
+      const x0 = Math.floor(cx - rx);
+      const x1 = Math.ceil(cx + rx);
+      const y0 = Math.floor(cy - ry);
+      const y1 = Math.ceil(cy + ry);
+      const rx2 = Math.max(0.5, rx * rx);
+      const ry2 = Math.max(0.5, ry * ry);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          if ((dx * dx) / rx2 + (dy * dy) / ry2 <= 1.0) this.set(x, y, col);
+        }
+      }
+    }
+
+    // Thick shaded limb segment between two points (organic angled pixel arms/legs!)
+    shadedLimb(x0, y0, x1, y1, halfW, ramp) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.6));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const cx = Math.round(x0 + (x1 - x0) * t);
+        const cy = Math.round(y0 + (y1 - y0) * t);
+        for (let dy = -halfW; dy <= halfW; dy++) {
+          for (let dx = -halfW; dx <= halfW; dx++) {
+            if (dx * dx + dy * dy <= halfW * halfW + 0.5) {
+              const u = (dx + halfW) / Math.max(1, halfW * 2);
+              const col = u < 0.25 ? ramp.l : u < 0.5 ? ramp.h : u < 0.78 ? ramp.m : ramp.d;
+              this.set(cx + dx, cy + dy, col);
+            }
+          }
+        }
+      }
+    }
+
+    shadedEllipse(cx, cy, rx, ry, ramp) {
+      const x0 = Math.floor(cx - rx);
+      const x1 = Math.ceil(cx + rx);
+      const y0 = Math.floor(cy - ry);
+      const y1 = Math.ceil(cy + ry);
+      const rx2 = Math.max(0.5, rx * rx);
+      const ry2 = Math.max(0.5, ry * ry);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const nx = (x - cx) / Math.max(1, rx);
+          const ny = (y - cy) / Math.max(1, ry);
+          if (nx * nx + ny * ny <= 1.0) {
+            const lit = -nx * 0.55 - ny * 0.55 + 0.35;
+            const dither = (BAYER2[y & 1][x & 1] - 1.5) * 0.08;
+            const v = lit + dither;
+            const col = v > 0.72 ? ramp.h : v > 0.36 ? ramp.l : v > -0.05 ? ramp.m : ramp.d;
+            this.set(x, y, col);
+          }
+        }
+      }
+    }
+
+    shadedCylinder(x, y, w, h, ramp, topRim = false) {
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+          const u = w <= 1 ? 0.5 : i / (w - 1);
+          const dither = (BAYER2[(y + j) & 1][(x + i) & 1] - 1.5) * 0.06;
+          let col;
+          if (topRim && j === 0 && u > 0.12 && u < 0.85) col = ramp.h;
+          else if (u < 0.14) col = ramp.d;
+          else if (u < 0.36 + dither) col = ramp.l;
+          else if (u < 0.48 + dither && j < h - 1) col = ramp.h;
+          else if (u < 0.74 + dither) col = ramp.m;
+          else if (u < 0.9) col = ramp.d;
+          else col = ramp.m;
+          this.set(x + i, y + j, col);
+        }
+      }
+    }
+
+    shadedTaper(cx, y, topW, botW, h, ramp, topHighlight = true) {
+      for (let j = 0; j < h; j++) {
+        const t = h <= 1 ? 0 : j / (h - 1);
+        const curW = Math.max(1, Math.round(topW + (botW - topW) * t));
+        const x0 = Math.round(cx - curW / 2);
+        for (let i = 0; i < curW; i++) {
+          const u = curW <= 1 ? 0.5 : i / (curW - 1);
+          const dither = (BAYER2[(y + j) & 1][(x0 + i) & 1] - 1.5) * 0.06;
+          let col;
+          if (topHighlight && j === 0 && u > 0.15 && u < 0.85) col = ramp.h;
+          else if (j === h - 1) col = ramp.d;
+          else if (u < 0.16) col = ramp.d;
+          else if (u < 0.35 + dither) col = ramp.l;
+          else if (u < 0.45 + dither && t < 0.75) col = ramp.h;
+          else if (u < 0.72 + dither) col = ramp.m;
+          else if (u < 0.9) col = ramp.d;
+          else col = ramp.m;
+          this.set(x0 + i, y + j, col);
+        }
+      }
+    }
+
+    applyOutline(col = '#0a080c') {
+      const toMark = [];
+      for (let y = 0; y < this.h; y++) {
+        for (let x = 0; x < this.w; x++) {
+          if (this.data[y * this.w + x] !== null) continue;
+          if (
+            (x > 0 && this.data[y * this.w + (x - 1)] !== null) ||
+            (x < this.w - 1 && this.data[y * this.w + (x + 1)] !== null) ||
+            (y > 0 && this.data[(y - 1) * this.w + x] !== null) ||
+            (y < this.h - 1 && this.data[(y + 1) * this.w + x] !== null)
+          ) {
+            toMark.push(y * this.w + x);
+          }
+        }
+      }
+      for (let i = 0; i < toMark.length; i++) this.data[toMark[i]] = col;
+    }
+
+    flushToCanvas(ctx, ox, oy, scale, crop = null) {
+      const sx0 = crop ? Math.max(0, crop.x) : 0;
+      const sy0 = crop ? Math.max(0, crop.y) : 0;
+      const sx1 = crop ? Math.min(this.w, crop.x + crop.w) : this.w;
+      const sy1 = crop ? Math.min(this.h, crop.y + crop.h) : this.h;
+
+      for (let y = sy0; y < sy1; y++) {
+        const row = y * this.w;
+        let x = sx0;
+        while (x < sx1) {
+          const col = this.data[row + x];
+          if (!col) { x++; continue; }
+          let run = 1;
+          while (x + run < sx1 && this.data[row + x + run] === col) run++;
+          ctx.fillStyle = col;
+          ctx.fillRect(ox + (x - sx0) * scale, oy + (y - sy0) * scale, run * scale, scale);
+          x += run;
+        }
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     3. EQUIPMENT / FACTION / STYLE / MOUNT -> PIXEL VISUAL LOADOUT RESOLVER
+     ------------------------------------------------------------------------ */
+  function resolveLoadout(state) {
+    const hero = (state && state.hero) || {};
+    const eq = (state && state.equipment) || {};
+    const runes = (state && state.equipmentRunes) || {};
+    const faction = hero.faction === 'khair' ? 'khair' : 'ogriy';
+    const style = hero.combatStyle || 'titan';
+    const mount = (state && state.mounts && state.mounts.active) || null;
+    const art = window.GDL_ART && window.GDL_ART.ARTIFACTS ? window.GDL_ART.ARTIFACTS : {};
+
+    const getRarity = (id) => (!id || !art[id] ? 'common' : art[id].rarity || 'common');
+
+    const pickMaterial = (id, fallback) => {
+      if (!id) return fallback;
+      const s = String(id).toLowerCase();
+      if (s.includes('carmesi') || s.includes('sangre')) return 'crimson';
+      if (s.includes('luminita') || s.includes('prisma') || s.includes('cuarzo') || s.includes('espejo') || s.includes('estelar')) return 'luminita';
+      if (s.includes('imperial') || s.includes('helion') || s.includes('soberano') || s.includes('aethel')) return 'solar';
+      if (s.includes('templo') || s.includes('serafin') || s.includes('rayo') || s.includes('leon') || s.includes('sol') || s.includes('aurelius') || s.includes('paladin')) return 'gold';
+      if (s.includes('ecos') || s.includes('druida') || s.includes('bosque') || s.includes('sylvaris') || s.includes('explorador')) return 'emerald';
+      if (s.includes('bronce') || s.includes('forjador') || s.includes('korgan') || s.includes('vigia')) return 'bronze';
+      if (s.includes('cuero') || s.includes('milicia') || s.includes('iniciado') || s.includes('madera') || s.includes('viento')) return 'leather';
+      if (s.includes('hierro') || s.includes('acero')) return 'iron';
+      if (s.includes('eclipse') || s.includes('sombra')) return 'obsidian';
+      const r = getRarity(id);
+      if (r === 'legendary') return 'solar';
+      if (r === 'epic') return 'crimson';
+      if (r === 'rare') return 'steel';
+      return fallback;
+    };
+
+    let helmType = 'none';
+    if (eq.helm) {
+      const h = eq.helm.toLowerCase();
+      if (h.includes('corona')) helmType = 'crown';
+      else if (h.includes('diadema')) helmType = 'diadem';
+      else if (h.includes('capucha')) helmType = 'hood';
+      else if (h.includes('carmesi')) helmType = 'crimson_helm';
+      else if (h.includes('paladin')) helmType = 'greathelm';
+      else helmType = 'nasal';
+    }
+
+    let chestType = 'none';
+    if (eq.armor) {
+      const a = eq.armor.toLowerCase();
+      if (a.includes('toga')) chestType = 'robe';
+      else if (a.includes('carmesi')) chestType = 'crimson_plate';
+      else if (a.includes('imperial') || a.includes('templo')) chestType = 'imperial_plate';
+      else if (a.includes('luminita')) chestType = 'crystal_plate';
+      else if (a.includes('escamas')) chestType = 'scale';
+      else if (a.includes('cuero') || a.includes('jubon')) chestType = 'leather';
+      else chestType = 'plate';
+    }
+
+    let weaponType = 'none';
+    if (eq.weapon) {
+      const w = eq.weapon.toLowerCase();
+      if (w.includes('aethel')) weaponType = 'aethel';
+      else if (w.includes('carmesi')) weaponType = 'crimson_blade';
+      else if (w.includes('prisma')) weaponType = 'crystal_blade';
+      else if (w.includes('rayo')) weaponType = 'lightning_blade';
+      else if (w.includes('mandoble')) weaponType = 'greatsword';
+      else if (w.includes('hacha')) weaponType = 'axe';
+      else if (w.includes('martillo')) weaponType = 'hammer';
+      else if (w.includes('daga')) weaponType = 'dagger';
+      else if (w.includes('tridente')) weaponType = 'trident';
+      else if (w.includes('lanza')) weaponType = 'spear';
+      else if (w.includes('arco')) weaponType = 'bow';
+      else if (w.includes('baston')) weaponType = 'staff';
+      else if (w.includes('iniciado')) weaponType = 'short_sword';
+      else weaponType = 'sword';
+    }
+
+    let shieldType = 'none';
+    if (eq.shield) {
+      const sh = eq.shield.toLowerCase();
+      if (sh.includes('carmesi')) shieldType = 'crimson_tower';
+      else if (sh.includes('leon')) shieldType = 'lion';
+      else if (sh.includes('helion')) shieldType = 'helion';
+      else if (sh.includes('cuarzo')) shieldType = 'quartz';
+      else if (sh.includes('bosque')) shieldType = 'bark';
+      else if (sh.includes('rodela')) shieldType = 'buckler';
+      else shieldType = 'kite';
+    }
+
+    let pauldronType = 'none';
+    if (eq.pauldrons) {
+      const p = eq.pauldrons.toLowerCase();
+      if (p.includes('carmesi') || p.includes('soberano')) pauldronType = 'spiked';
+      else if (p.includes('paladin')) pauldronType = 'lion';
+      else if (p.includes('druida')) pauldronType = 'druid';
+      else if (p.includes('iniciado')) pauldronType = 'leather';
+      else pauldronType = 'plate';
+    }
+
+    const weaponGlow =
+      weaponType === 'aethel' || weaponType === 'lightning_blade'
+        ? '#fff282'
+        : weaponType === 'crimson_blade'
+        ? '#ff4f5e'
+        : weaponType === 'crystal_blade' || weaponType === 'trident'
+        ? '#68e3ff'
+        : weaponType === 'dagger' || weaponType === 'staff'
+        ? '#59f299'
+        : runes.weapon
+        ? '#ffd86b'
+        : null;
+
+    const app = (hero && hero.appearance) || {};
+    const skinKey = app.skin || 'claro';
+    const hairKey = app.hair || 'castano';
+    const eyeKey = app.eyes || (faction === 'khair' ? 'oro' : 'zafiro');
+    const facial = app.facial || 'none';
+    const hideHelm = Boolean(app.hideHelm);
+
+    const skinRamp =
+      faction === 'khair'
+        ? skinKey === 'palido'
+          ? PAL.skin_khair_ash
+          : PAL.skin_khair
+        : skinKey === 'bronceado'
+        ? PAL.skin_bronze
+        : skinKey === 'moreno'
+        ? PAL.skin_deep
+        : skinKey === 'palido'
+        ? PAL.skin_pale
+        : PAL.skin_ogriy;
+
+    const hairRamp =
+      hairKey === 'negro'
+        ? PAL.hair_black
+        : hairKey === 'dorado'
+        ? PAL.hair_gold
+        : hairKey === 'platino'
+        ? PAL.hair_silver
+        : hairKey === 'carmesi'
+        ? PAL.hair_crimson
+        : PAL.hair_ogriy;
+
+    const eyeColor = EYE_COLORS[eyeKey] || (faction === 'khair' ? '#ffae33' : '#61e4ff');
+
+    return {
+      faction,
+      style,
+      mount,
+      name: hero.name || 'Aethelgard',
+      level: hero.level || 1,
+      unbreakable: Boolean(hero.unbreakable || hero.unbreakableBuff),
+      injured: Boolean(hero.injury),
+      antiXp: Boolean(hero.antiXp || hero.antiXpActive || eq.ring === 'anillo_anti_xp'),
+      weaponGlow,
+      appearance: { skin: skinKey, hair: hairKey, eyes: eyeKey, facial, hideHelm },
+      skinRamp,
+      hairRamp,
+      eyeColor,
+      hideHelm,
+      cloak: eq.cloak ? { mat: pickMaterial(eq.cloak, faction === 'khair' ? 'crimson' : 'iron') } : null,
+      boots: eq.boots ? { mat: pickMaterial(eq.boots, 'iron') } : null,
+      legs: eq.cuisses ? { mat: pickMaterial(eq.cuisses, 'iron') } : null,
+      chest: eq.armor ? { type: chestType, mat: pickMaterial(eq.armor, 'iron') } : null,
+      belt: eq.belt ? { mat: pickMaterial(eq.belt, 'leather') } : null,
+      amulet: eq.amulet ? { mat: pickMaterial(eq.amulet, 'luminita') } : null,
+      pauldrons: eq.pauldrons ? { type: pauldronType, mat: pickMaterial(eq.pauldrons, 'iron') } : null,
+      bracers: eq.bracers ? { mat: pickMaterial(eq.bracers, 'iron') } : null,
+      ring: eq.ring ? { mat: eq.ring === 'anillo_anti_xp' ? 'violet' : pickMaterial(eq.ring, 'gold') } : null,
+      helm: eq.helm ? { type: helmType, mat: pickMaterial(eq.helm, 'iron') } : null,
+      weapon: eq.weapon ? { type: weaponType, mat: pickMaterial(eq.weapon, 'steel') } : null,
+      shield: eq.shield ? { type: shieldType, mat: pickMaterial(eq.shield, 'iron') } : null,
+      runeCount: Object.values(runes).filter(Boolean).length
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     4. CACHED GOTHIC CATHEDRAL ALCOVE BACKGROUND + DYNAMIC TORCHES & AURA
+     ------------------------------------------------------------------------ */
+  const bgBaseCache = {};
+
+  function getStaticAlcoveBase(faction) {
+    if (bgBaseCache[faction]) return bgBaseCache[faction];
+    const bg = new PixelGrid(65, 105);
+    const w = 65;
+    const h = 105;
+    const cx = 32;
+    const isKhair = faction === 'khair';
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const archY = y < 34 ? 14 - Math.floor(Math.sqrt(Math.max(0, 1 - Math.pow((x - cx) / 26, 2))) * 11) : 3;
+        const inArch = x >= 6 && x <= w - 7 && y >= archY && y <= h - 3;
+
+        if (!inArch) {
+          const brickRow = (y >> 2) & 1;
+          const isMortar = y % 4 === 0 || (x + brickRow * 4) % 8 === 0;
+          const bevel = (x === 5 || x === w - 6 || y === archY - 1) && y < h - 3;
+          if (bevel) bg.set(x, y, '#6b5740');
+          else if (isMortar) bg.set(x, y, '#0d0a09');
+          else bg.set(x, y, BAYER2[y & 1][x & 1] < 2 ? '#231c18' : '#1b1512');
+          continue;
+        }
+
+        const dx = (x - cx) / 28;
+        const dy = (y - 38) / 52;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const bayer = (BAYER2[y & 1][x & 1] - 1.5) * 0.08;
+        const glow = 1.0 - dist + bayer;
+
+        const isBrickLine = y > 30 && y < 89 && (y % 9 === 0 || ((x + ((y / 9) | 0) * 6) % 12 === 0));
+        if (isBrickLine && dist > 0.38) bg.set(x, y, isKhair ? '#170c0b' : '#14100d');
+        else if (glow > 0.72) bg.set(x, y, isKhair ? '#4d1c16' : '#4d371c');
+        else if (glow > 0.45) bg.set(x, y, isKhair ? '#301311' : '#302316');
+        else if (glow > 0.18) bg.set(x, y, isKhair ? '#1e0d0c' : '#1d1610');
+        else bg.set(x, y, '#0f0b0a');
+      }
+    }
+
+    // Golden arch rim & keystone
+    for (let x = 6; x <= w - 7; x++) {
+      const archY = 14 - Math.floor(Math.sqrt(Math.max(0, 1 - Math.pow((x - cx) / 26, 2))) * 11);
+      bg.set(x, archY, '#bd903d');
+      bg.set(x, archY + 1, '#523b18');
+    }
+    bg.vline(6, 15, h - 18, '#8a692f');
+    bg.vline(w - 7, 15, h - 18, '#8a692f');
+    bg.shadedTaper(cx, 2, 7, 5, 5, PAL.bronze, true);
+
+    // Rose window tracery
+    const roseY = 26;
+    const roseR = 11;
+    const roseCol = isKhair ? '#7d2820' : '#7a5c28';
+    const roseHi = isKhair ? '#bd402e' : '#bf923d';
+    for (let a = 0; a < 36; a++) {
+      const ang = (a / 36) * Math.PI * 2;
+      bg.set(Math.round(cx + Math.cos(ang) * roseR), Math.round(roseY + Math.sin(ang) * roseR), a % 3 === 0 ? roseHi : roseCol);
+      bg.set(Math.round(cx + Math.cos(ang) * 7), Math.round(roseY + Math.sin(ang) * 7), roseCol);
+    }
+    bg.hline(cx - roseR + 1, roseY, roseR * 2 - 1, roseCol);
+    bg.vline(cx, roseY - roseR + 1, roseR * 2 - 1, roseCol);
+    bg.line(cx - 7, roseY - 7, cx + 7, roseY + 7, roseCol);
+    bg.line(cx + 7, roseY - 7, cx - 7, roseY + 7, roseCol);
+
+    // Stone pedestal base
+    bg.ellipse(cx, 91, 21, 4, '#080605');
+    bg.shadedTaper(cx, 91, 40, 48, 11, PAL.stone, true);
+    bg.hline(12, 91, 41, '#8c714d');
+    bg.hline(10, 95, 45, '#171210');
+    bg.ellipse(cx, 90, 14, 2.6, '#080606');
+
+    bgBaseCache[faction] = bg;
+    return bg;
+  }
+
+  function drawGothicAlcoveBg(bg, loadout, frameIdx) {
+    const cx = 32;
+    const isKhair = loadout.faction === 'khair';
+    bg.copyFrom(getStaticAlcoveBase(loadout.faction));
+
+    // Animated twin wall torches
+    const flameFlicker = [
+      [0, -1, 0],
+      [-1, 0, 1],
+      [0, 1, 0],
+      [1, -1, -1]
+    ][frameIdx & 3];
+
+    [{ tx: 10, ty: 35 }, { tx: 54, ty: 35 }].forEach(({ tx, ty }, idx) => {
+      const fShift = flameFlicker[(idx + frameIdx) % 3];
+      for (let dy = -5; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const d = dx * dx + dy * dy;
+          if (d <= 20 && d > 4 && BAYER2[(ty + dy) & 1][(tx + dx) & 1] === (frameIdx & 1 ? 0 : 1)) {
+            const cur = bg.get(tx + dx, ty + dy);
+            if (cur && cur !== '#bd903d' && cur !== '#8a692f') {
+              bg.set(tx + dx, ty + dy, d < 10 ? '#6e3a16' : '#3d200f');
+            }
+          }
+        }
+      }
+      bg.rect(tx - 1, ty + 1, 3, 2, PAL.iron.d);
+      bg.set(tx, ty + 1, PAL.gold.m);
+      bg.vline(tx, ty + 3, 3, PAL.iron.m);
+      bg.set(tx, ty, '#fff7bd');
+      bg.set(tx - 1, ty, '#ffb732');
+      bg.set(tx + 1, ty, '#ffb732');
+      bg.set(tx, ty - 1, '#ffb732');
+      bg.set(tx + fShift, ty - 2, '#ed6418');
+      if ((frameIdx + idx) % 2 === 0) bg.set(tx + fShift, ty - 4, '#ff9d32');
+    });
+
+    // Animated Combat Style Runic Halo
+    const haloColor =
+      loadout.style === 'destructor' ? '#d94436' : loadout.style === 'sombra' ? '#39bd6f' : '#d9b24c';
+    for (let i = 0; i < 24; i++) {
+      if ((i + frameIdx) % 3 === 0) continue;
+      const ang = (i / 24) * Math.PI * 2;
+      bg.set(Math.round(cx + Math.cos(ang) * 16), Math.round(44 + Math.sin(ang) * 11.5), i % 4 === 0 ? '#fff2b0' : haloColor);
+    }
+
+    // Active Mount Aura particles
+    if (loadout.mount) {
+      const m = loadout.mount;
+      const auraCol =
+        m === 'ignifer'
+          ? ['#ed6418', '#ffb732', '#fff2a6']
+          : m === 'grifo_imperial'
+          ? ['#b88424', '#f2c84b', '#fff7ba']
+          : m === 'pantera_ecos'
+          ? ['#1c5e3a', '#42b574', '#a46ee0']
+          : ['#3b75a6', '#72c8ff', '#e0fbff'];
+      for (let i = 0; i < 10; i++) {
+        const px = cx - 18 + ((i * 7 + frameIdx * 3) % 37);
+        const py = 86 - ((i * 11 + frameIdx * 5) % 44);
+        bg.set(px, py, auraCol[i % 3]);
+        if (m === 'ignifer' && i % 2 === 0) bg.set(px, py + 1, auraCol[0]);
+      }
+    }
+
+    // Animated Pedestal Runes
+    const runeCol = isKhair ? '#ff644a' : '#f2c84b';
+    const runeDim = isKhair ? '#7a251c' : '#7a5c22';
+    [18, 25, 32, 39, 46].forEach((rx, idx) => {
+      const lit = (idx + frameIdx) % 3 === 0;
+      bg.vline(rx, 96, 3, lit ? runeCol : runeDim);
+      bg.set(rx + 1, 97, lit ? runeCol : runeDim);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     5. PAPER DOLL HERO SPRITE LAYERS (SCULPTED ANATOMY + ALL 12 SLOTS)
+     ------------------------------------------------------------------------ */
+  function drawPaperDollHero(heroG, fxG, loadout, frameIdx, pose) {
+    const cx = 32;
+    const isKhair = loadout.faction === 'khair';
+    const f = frameIdx & 3;
+
+    let bodyDy = 0;
+    let headDy = 0;
+    let weaponPose = 'idle';
+
+    if (pose === 'attack') {
+      if (f === 0) { bodyDy = 1; headDy = 1; weaponPose = 'windup'; }
+      else if (f === 1) { bodyDy = -1; headDy = -1; weaponPose = 'raised'; }
+      else if (f === 2) { bodyDy = 0; headDy = 0; weaponPose = 'slash'; }
+      else { bodyDy = 0; headDy = 0; weaponPose = 'follow'; }
+    } else if (pose === 'victory') {
+      bodyDy = f === 1 || f === 2 ? -1 : 0;
+      headDy = f === 1 || f === 2 ? -1 : 0;
+      weaponPose = 'victory';
+    } else if (pose === 'cast') {
+      bodyDy = f === 1 || f === 2 ? -1 : 0;
+      headDy = f === 2 ? -1 : 0;
+      weaponPose = 'cast';
+    } else {
+      bodyDy = f === 1 || f === 2 ? -1 : 0;
+      headDy = f === 2 ? -1 : 0;
+    }
+
+    const skinRamp = loadout.skinRamp || (isKhair ? PAL.skin_khair : PAL.skin_ogriy);
+    const hairRamp = loadout.hairRamp || (isKhair ? PAL.obsidian : PAL.hair_ogriy);
+    const eyeCol = loadout.eyeColor || (isKhair ? '#ffae33' : '#61e4ff');
+    const facial = (loadout.appearance && loadout.appearance.facial) || 'none';
+
+    /* --- LAYER 2: ANIMATED FLOWING CAPE (behind body) --- */
+    if (loadout.cloak) {
+      const cRamp = PAL[loadout.cloak.mat] || PAL.crimson;
+      const trimCol = loadout.cloak.mat === 'crimson' || loadout.cloak.mat === 'solar' ? PAL.gold.l : PAL.steel.l;
+      for (let row = 0; row < 51; row++) {
+        const y = 35 + row + (row < 14 ? bodyDy : 0);
+        const t = row / 50;
+        const sway = Math.round(Math.sin(t * 3.1 + f * 1.55) * (1.1 + t * 2.1));
+        const halfW = Math.round(11 + t * 8.5);
+        const x0 = cx - halfW + sway;
+        const x1 = cx + halfW + sway;
+        for (let x = x0; x <= x1; x++) {
+          const u = (x - x0) / Math.max(1, x1 - x0);
+          const fold = Math.sin(u * Math.PI * 3 + f * 0.4);
+          let col = fold > 0.35 ? cRamp.l : fold > -0.35 ? cRamp.m : cRamp.d;
+          if (row >= 48) col = trimCol;
+          else if (row === 47) col = cRamp.o;
+          heroG.set(x, y, col);
+        }
+      }
+    }
+
+    /* --- LAYER 3: HEROIC SCULPTED BASE BODY ANATOMY --- */
+    // Grounded Athletic Legs (hip -> slight heroic outward stance -> angled boots)
+    heroG.shadedLimb(cx - 5, 59, cx - 8, 72, 3, PAL.cloth);
+    heroG.shadedLimb(cx - 8, 73, cx - 9, 85, 2.7, PAL.cloth);
+    heroG.shadedLimb(cx + 5, 59, cx + 8, 72, 3, PAL.cloth);
+    heroG.shadedLimb(cx + 8, 73, cx + 9, 85, 2.7, PAL.cloth);
+    // Inner shadowed groin/hip bridge so legs connect organically
+    heroG.shadedTaper(cx, 57, 14, 9, 6, PAL.cloth, false);
+
+    // Base Leather Boots (planted firmly on pedestal with angled toes)
+    heroG.shadedCylinder(cx - 12, 84, 7, 5, PAL.leather, true);
+    heroG.rect(cx - 14, 87, 9, 3, PAL.leather.m);
+    heroG.hline(cx - 13, 87, 6, PAL.leather.l);
+    heroG.shadedCylinder(cx + 6, 84, 7, 5, PAL.leather, true);
+    heroG.rect(cx + 6, 87, 9, 3, PAL.leather.m);
+    heroG.hline(cx + 8, 87, 6, PAL.leather.l);
+
+    // Sculpted Angled Arms (elbows slightly bent, heroic warrior readiness)
+    const shY = 38 + bodyDy;
+    // Right Arm (viewer's left — weapon arm)
+    if (weaponPose === 'raised' || weaponPose === 'victory') {
+      heroG.shadedLimb(cx - 11, shY, cx - 15, shY - 5, 2.3, PAL.cloth);
+      heroG.shadedLimb(cx - 15, shY - 5, cx - 16, shY - 10, 2.0, skinRamp);
+    } else if (weaponPose === 'slash') {
+      heroG.shadedLimb(cx - 11, shY, cx - 14, shY + 7, 2.3, PAL.cloth);
+      heroG.shadedLimb(cx - 14, shY + 7, cx - 9, shY + 12, 2.0, skinRamp);
+    } else {
+      heroG.shadedLimb(cx - 11, shY, cx - 15, shY + 8, 2.3, PAL.cloth);
+      heroG.shadedLimb(cx - 15, shY + 8, cx - 15, shY + 16, 2.0, skinRamp);
+    }
+    // Left Arm (viewer's right — shield / arcane cast arm)
+    if (weaponPose === 'cast') {
+      heroG.shadedLimb(cx + 11, shY, cx + 16, shY - 3, 2.3, PAL.cloth);
+      heroG.shadedLimb(cx + 16, shY - 3, cx + 19, shY - 8, 2.0, skinRamp);
+    } else {
+      heroG.shadedLimb(cx + 11, shY, cx + 15, shY + 8, 2.3, PAL.cloth);
+      heroG.shadedLimb(cx + 15, shY + 8, cx + 15, shY + 16, 2.0, skinRamp);
+    }
+
+    // Sculpted Trapezius Slope & V-Taper Gambeson Torso
+    heroG.shadedTaper(cx, 33 + bodyDy, 9, 21, 5, PAL.cloth, true);
+    heroG.shadedTaper(cx, 37 + bodyDy, 21, 14, 21, PAL.cloth, false);
+    // Gambeson quilted vertical stitching & collar lacing
+    heroG.vline(cx - 5, 39 + bodyDy, 14, PAL.cloth.d);
+    heroG.vline(cx + 5, 39 + bodyDy, 14, PAL.cloth.d);
+    for (let ly = 39 + bodyDy; ly <= 48 + bodyDy; ly += 3) {
+      heroG.hline(cx - 1, ly, 3, PAL.leather.l);
+    }
+    heroG.rect(cx - 7, 55 + bodyDy, 15, 3, PAL.leather.d);
+    heroG.rect(cx - 1, 55 + bodyDy, 3, 3, PAL.bronze.l);
+
+    // Compact Muscular Neck
+    heroG.shadedCylinder(cx - 2, 31 + headDy, 5, 4, skinRamp);
+
+    // Sculpted Head & Heroic Jawline (y=19..31)
+    heroG.shadedEllipse(cx, 25 + headDy, 5.2, 6.0, skinRamp);
+    heroG.shadedTaper(cx, 28 + headDy, 9, 5, 4, skinRamp, false);
+
+    if (isKhair) {
+      // Fierce Magmar Warrior: Obsidian skin, glowing molten fissures, blazing eyes & curved horns
+      const fissureCol = eyeCol;
+      heroG.hline(cx - 4, 23 + headDy, 3, '#0e0608');
+      heroG.hline(cx + 2, 23 + headDy, 3, '#0e0608');
+      heroG.hline(cx - 3, 24 + headDy, 2, eyeCol);
+      heroG.hline(cx + 2, 24 + headDy, 2, eyeCol);
+      fxG.set(cx - 3, 24 + headDy, '#ffffff');
+      fxG.set(cx + 2, 24 + headDy, '#ffffff');
+      // Glowing magma fissures across brow & cheeks
+      heroG.line(cx, 20 + headDy, cx, 23 + headDy, fissureCol);
+      heroG.set(cx - 4, 27 + headDy, '#ff5926');
+      heroG.set(cx - 3, 28 + headDy, fissureCol);
+      heroG.set(cx + 4, 27 + headDy, '#ff5926');
+      heroG.set(cx + 3, 28 + headDy, fissureCol);
+      // Sculpted Curved Obsidian Demon-Magmar Horns
+      heroG.line(cx - 5, 20 + headDy, cx - 9, 14 + headDy, PAL.obsidian.m);
+      heroG.line(cx - 6, 20 + headDy, cx - 10, 15 + headDy, PAL.obsidian.l);
+      heroG.set(cx - 9, 13 + headDy, fissureCol);
+      heroG.line(cx + 5, 20 + headDy, cx + 9, 14 + headDy, PAL.obsidian.m);
+      heroG.line(cx + 6, 20 + headDy, cx + 10, 15 + headDy, PAL.obsidian.l);
+      heroG.set(cx + 9, 13 + headDy, fissureCol);
+    } else {
+      // Ogriy Human Warrior: layered windswept knight hair, strong brow, expressive eyes
+      heroG.hline(cx - 4, 23 + headDy, 3, hairRamp.d);
+      heroG.hline(cx + 2, 23 + headDy, 3, hairRamp.d);
+      heroG.set(cx - 3, 24 + headDy, '#181c29');
+      heroG.set(cx - 2, 24 + headDy, eyeCol);
+      heroG.set(cx + 2, 24 + headDy, eyeCol);
+      heroG.set(cx + 3, 24 + headDy, '#181c29');
+      heroG.vline(cx, 25 + headDy, 2, skinRamp.d);
+      heroG.hline(cx - 2, 29 + headDy, 4, skinRamp.d);
+      // Layered Wind-Swept Heroic Hair with Sideburns & Specular Strands
+      heroG.shadedEllipse(cx, 20 + headDy, 6.2, 3.3, hairRamp);
+      heroG.vline(cx - 5, 20 + headDy, 6, hairRamp.d);
+      heroG.vline(cx + 5, 20 + headDy, 6, hairRamp.d);
+      heroG.line(cx - 4, 21 + headDy, cx - 1, 22 + headDy, hairRamp.m);
+      heroG.line(cx + 1, 20 + headDy, cx + 4, 22 + headDy, hairRamp.m);
+      heroG.hline(cx - 3, 18 + headDy, 5, hairRamp.l);
+      heroG.set(cx - 2, 17 + headDy, hairRamp.h);
+    }
+
+    // Optional Facial Hair (Warrior Beard) or Battle Scar
+    if (facial === 'beard') {
+      const bRamp = isKhair ? PAL.obsidian : hairRamp;
+      heroG.shadedTaper(cx, 28 + headDy, 9, 5, 4, bRamp, false);
+      heroG.hline(cx - 3, 27 + headDy, 7, bRamp.m);
+      heroG.set(cx - 1, 28 + headDy, skinRamp.d);
+      heroG.set(cx + 1, 28 + headDy, skinRamp.d);
+    } else if (facial === 'scar') {
+      heroG.line(cx + 1, 22 + headDy, cx + 4, 28 + headDy, '#b8323c');
+      heroG.set(cx + 2, 24 + headDy, '#ff8a8a');
+    }
+
+    /* --- LAYER 4: BOOTS / GREAVES --- */
+    if (loadout.boots) {
+      const bRamp = PAL[loadout.boots.mat] || PAL.iron;
+      const trim = loadout.boots.mat === 'crimson' || loadout.boots.mat === 'solar' ? PAL.gold : PAL.steel;
+      heroG.shadedCylinder(cx - 12, 74, 7, 13, bRamp, true);
+      heroG.shadedCylinder(cx - 14, 85, 10, 5, bRamp, true);
+      heroG.hline(cx - 12, 75, 7, trim.l);
+      heroG.hline(cx - 12, 82, 7, trim.m);
+      heroG.shadedCylinder(cx + 6, 74, 7, 13, bRamp, true);
+      heroG.shadedCylinder(cx + 5, 85, 10, 5, bRamp, true);
+      heroG.hline(cx + 6, 75, 7, trim.l);
+      heroG.hline(cx + 6, 82, 7, trim.m);
+    }
+
+    /* --- LAYER 5: LEGS / CUISSES / TASSETS --- */
+    if (loadout.legs) {
+      const lRamp = PAL[loadout.legs.mat] || PAL.iron;
+      const trim = loadout.legs.mat === 'crimson' || loadout.legs.mat === 'solar' ? PAL.gold : PAL.steel;
+      heroG.shadedLimb(cx - 6, 60, cx - 9, 71, 3.3, lRamp);
+      heroG.shadedLimb(cx + 6, 60, cx + 9, 71, 3.3, lRamp);
+      // Armored Knee-cops
+      heroG.shadedEllipse(cx - 9, 72, 3.5, 2.9, trim);
+      heroG.shadedEllipse(cx + 9, 72, 3.5, 2.9, trim);
+      // Central Heraldic Tabard
+      const tabRamp = loadout.legs.mat === 'crimson' ? PAL.crimson : isKhair ? PAL.obsidian : PAL.gold;
+      heroG.shadedTaper(cx, 58, 7, 5, 16, tabRamp, false);
+      heroG.vline(cx, 60, 12, PAL.gold.l);
+    }
+
+    /* --- LAYER 6: CHEST / CUIRASS + BELT + AMULET --- */
+    if (loadout.chest) {
+      const cRamp = PAL[loadout.chest.mat] || PAL.iron;
+      const isOrnate =
+        loadout.chest.type === 'crimson_plate' ||
+        loadout.chest.type === 'imperial_plate' ||
+        loadout.chest.type === 'crystal_plate';
+      const trim = isOrnate || loadout.chest.mat === 'gold' || loadout.chest.mat === 'solar' ? PAL.gold : PAL.steel;
+
+      heroG.shadedTaper(cx, 35 + bodyDy, 22, 15, 22, cRamp, true);
+      heroG.hline(cx - 7, 35 + bodyDy, 15, trim.l);
+      heroG.hline(cx - 5, 36 + bodyDy, 11, trim.h);
+      heroG.hline(cx - 8, 43 + bodyDy, 17, cRamp.d);
+      heroG.hline(cx - 7, 47 + bodyDy, 15, cRamp.d);
+      heroG.hline(cx - 6, 51 + bodyDy, 13, cRamp.d);
+
+      if (loadout.chest.type === 'scale') {
+        for (let sy = 38 + bodyDy; sy <= 52 + bodyDy; sy += 3) {
+          for (let sx = cx - 7; sx <= cx + 7; sx += 3) {
+            heroG.set(sx + ((sy / 3) & 1), sy, cRamp.h);
+          }
+        }
+      } else if (loadout.chest.type === 'robe') {
+        heroG.vline(cx - 2, 36 + bodyDy, 21, PAL.gold.m);
+        heroG.vline(cx + 2, 36 + bodyDy, 21, PAL.gold.m);
+        heroG.vline(cx, 38 + bodyDy, 17, PAL.emerald.h);
+      } else if (isOrnate) {
+        heroG.line(cx - 8, 37 + bodyDy, cx, 43 + bodyDy, trim.l);
+        heroG.line(cx + 8, 37 + bodyDy, cx, 43 + bodyDy, trim.l);
+        heroG.line(cx - 4, 42 + bodyDy, cx, 38 + bodyDy, trim.h);
+        heroG.line(cx + 4, 42 + bodyDy, cx, 38 + bodyDy, trim.h);
+        heroG.line(cx - 4, 42 + bodyDy, cx, 46 + bodyDy, trim.l);
+        heroG.line(cx + 4, 42 + bodyDy, cx, 46 + bodyDy, trim.l);
+        const coreCol =
+          loadout.chest.type === 'crystal_plate' ? '#70eeff' : loadout.chest.type === 'crimson_plate' ? '#ffd24d' : '#fff59e';
+        heroG.rect(cx - 1, 41 + bodyDy, 3, 3, coreCol);
+        if (f % 2 === 0) fxG.set(cx, 42 + bodyDy, '#ffffff');
+      } else {
+        heroG.vline(cx, 37 + bodyDy, 15, cRamp.h);
+        heroG.set(cx - 7, 38 + bodyDy, trim.h);
+        heroG.set(cx + 7, 38 + bodyDy, trim.h);
+      }
+    }
+
+    if (loadout.belt) {
+      const btRamp = PAL[loadout.belt.mat] || PAL.leather;
+      const bkRamp = loadout.belt.mat === 'crimson' || loadout.belt.mat === 'solar' ? PAL.gold : PAL.steel;
+      heroG.shadedCylinder(cx - 9, 54 + bodyDy, 19, 4, btRamp, true);
+      heroG.hline(cx - 9, 54 + bodyDy, 19, bkRamp.m);
+      heroG.shadedEllipse(cx, 56 + bodyDy, 2.8, 2.4, bkRamp);
+      heroG.set(cx, 56 + bodyDy, loadout.belt.mat === 'crimson' ? '#ff3d4d' : '#fff2a6');
+    }
+
+    if (loadout.amulet) {
+      const amRamp = PAL[loadout.amulet.mat] || PAL.luminita;
+      heroG.line(cx - 4, 34 + bodyDy, cx, 38 + bodyDy, PAL.gold.m);
+      heroG.line(cx + 4, 34 + bodyDy, cx, 38 + bodyDy, PAL.gold.m);
+      heroG.rect(cx - 1, 37 + bodyDy, 3, 3, amRamp.l);
+      heroG.set(cx, 38 + bodyDy, amRamp.h);
+      if (f === 1 || f === 3) fxG.set(cx, 38 + bodyDy, '#ffffff');
+    }
+
+    /* --- LAYER 7: PAULDRONS + BRACERS + RING --- */
+    if (loadout.pauldrons) {
+      const pRamp = PAL[loadout.pauldrons.mat] || PAL.iron;
+      const trim = loadout.pauldrons.mat === 'crimson' || loadout.pauldrons.mat === 'solar' || loadout.pauldrons.mat === 'gold' ? PAL.gold : PAL.steel;
+      heroG.shadedEllipse(cx - 13, 38 + bodyDy, 5.8, 4.6, pRamp);
+      heroG.shadedEllipse(cx + 13, 38 + bodyDy, 5.8, 4.6, pRamp);
+      heroG.hline(cx - 18, 41 + bodyDy, 10, trim.l);
+      heroG.hline(cx + 9, 41 + bodyDy, 10, trim.l);
+      heroG.hline(cx - 17, 43 + bodyDy, 8, pRamp.d);
+      heroG.hline(cx + 10, 43 + bodyDy, 8, pRamp.d);
+
+      if (loadout.pauldrons.type === 'spiked') {
+        heroG.line(cx - 15, 34 + bodyDy, cx - 20, 30 + bodyDy, trim.h);
+        heroG.line(cx - 14, 35 + bodyDy, cx - 19, 31 + bodyDy, trim.m);
+        heroG.line(cx + 15, 34 + bodyDy, cx + 20, 30 + bodyDy, trim.h);
+        heroG.line(cx + 14, 35 + bodyDy, cx + 19, 31 + bodyDy, trim.m);
+      } else if (loadout.pauldrons.type === 'lion') {
+        heroG.set(cx - 14, 38 + bodyDy, '#fff7ba');
+        heroG.set(cx + 14, 38 + bodyDy, '#fff7ba');
+      } else if (loadout.pauldrons.type === 'druid') {
+        heroG.set(cx - 14, 37 + bodyDy, '#7effad');
+        heroG.set(cx + 14, 37 + bodyDy, '#7effad');
+      }
+    }
+
+    if (loadout.bracers) {
+      const brRamp = PAL[loadout.bracers.mat] || PAL.iron;
+      if (weaponPose !== 'raised' && weaponPose !== 'victory') {
+        heroG.shadedCylinder(cx - 18, 48 + bodyDy, 6, 8, brRamp, true);
+      }
+      if (weaponPose !== 'cast') {
+        heroG.shadedCylinder(cx + 12, 48 + bodyDy, 6, 8, brRamp, true);
+      }
+    }
+
+    if (loadout.ring) {
+      const rCol = PAL[loadout.ring.mat] ? PAL[loadout.ring.mat].h : '#ffe47a';
+      const rx = weaponPose === 'raised' || weaponPose === 'victory' ? cx - 16 : cx - 15;
+      const ry = weaponPose === 'raised' || weaponPose === 'victory' ? 30 + bodyDy : 54 + bodyDy;
+      fxG.set(rx, ry, rCol);
+      if (f % 2 === 0) fxG.set(rx, ry - 1, '#ffffff');
+    }
+
+    /* --- LAYER 8: HELMET / CROWN / HOOD (honors hideHelm appearance toggle) --- */
+    if (loadout.helm && !loadout.hideHelm) {
+      const hRamp = PAL[loadout.helm.mat] || PAL.iron;
+      const hType = loadout.helm.type;
+      const visorCol = eyeCol || (isKhair ? '#ff7438' : '#61e4ff');
+
+      if (hType === 'hood') {
+        heroG.shadedEllipse(cx, 22 + headDy, 7.2, 6.0, hRamp);
+        heroG.rect(cx - 4, 23 + headDy, 9, 4, '#120e0f');
+        fxG.hline(cx - 3, 25 + headDy, 2, visorCol);
+        fxG.hline(cx + 2, 25 + headDy, 2, visorCol);
+      } else if (hType === 'diadem' || hType === 'crown') {
+        const crRamp = hType === 'diadem' ? PAL.luminita : PAL.gold;
+        heroG.hline(cx - 6, 19 + headDy, 13, crRamp.m);
+        heroG.hline(cx - 6, 18 + headDy, 13, crRamp.l);
+        heroG.vline(cx - 5, 14 + headDy, 4, crRamp.l);
+        heroG.vline(cx - 2, 13 + headDy, 5, crRamp.h);
+        heroG.vline(cx, 11 + headDy, 7, crRamp.h);
+        heroG.vline(cx + 2, 13 + headDy, 5, crRamp.h);
+        heroG.vline(cx + 5, 14 + headDy, 4, crRamp.l);
+        fxG.set(cx, 16 + headDy, hType === 'diadem' ? '#a6f4ff' : '#ff4057');
+        if (hType === 'crown') {
+          for (let hx = cx - 7; hx <= cx + 7; hx += 2) {
+            fxG.set(hx, 9 + headDy + ((hx + f) & 1), '#fff29c');
+          }
+        }
+      } else {
+        const trim = hType === 'crimson_helm' || hType === 'greathelm' ? PAL.gold : PAL.steel;
+        heroG.shadedEllipse(cx, 24 + headDy, 6.6, 7.2, hRamp);
+        heroG.shadedTaper(cx, 27 + headDy, 12, 8, 5, hRamp, false);
+        heroG.vline(cx, 17 + headDy, 13, trim.l);
+        heroG.set(cx, 18 + headDy, trim.h);
+        heroG.hline(cx - 6, 22 + headDy, 13, trim.l);
+
+        if (hType === 'nasal') {
+          heroG.rect(cx - 4, 24 + headDy, 3, 2, '#14171f');
+          heroG.rect(cx + 2, 24 + headDy, 3, 2, '#14171f');
+          heroG.vline(cx, 23 + headDy, 6, trim.h);
+          fxG.set(cx - 3, 25 + headDy, visorCol);
+          fxG.set(cx + 3, 25 + headDy, visorCol);
+        } else {
+          heroG.hline(cx - 5, 24 + headDy, 11, '#0b080a');
+          heroG.hline(cx - 4, 25 + headDy, 9, '#0b080a');
+          heroG.vline(cx, 25 + headDy, 5, '#0b080a');
+          fxG.hline(cx - 4, 24 + headDy, 3, visorCol);
+          fxG.hline(cx + 2, 24 + headDy, 3, visorCol);
+          if (f % 2 === 0) {
+            fxG.set(cx - 3, 24 + headDy, '#ffffff');
+            fxG.set(cx + 3, 24 + headDy, '#ffffff');
+          }
+          const plumeRamp = hType === 'crimson_helm' ? PAL.crimson : isKhair ? PAL.fire : PAL.gold;
+          const pShift = f === 1 || f === 2 ? 1 : 0;
+          heroG.shadedEllipse(cx, 15 + headDy, 3.2, 2.5, plumeRamp);
+          heroG.line(cx + 1, 14 + headDy, cx + 6 + pShift, 12 + headDy, plumeRamp.l);
+          heroG.line(cx + 2, 15 + headDy, cx + 8 + pShift, 14 + headDy, plumeRamp.m);
+          heroG.line(cx + 3, 16 + headDy, cx + 9 + pShift, 17 + headDy, plumeRamp.d);
+          heroG.set(cx + 3, 13 + headDy, plumeRamp.h);
+        }
+      }
+    }
+
+    /* --- LAYER 9: WEAPON --- */
+    if (loadout.weapon) {
+      drawPaperDollWeapon(heroG, fxG, loadout, cx, bodyDy, weaponPose, f);
+    }
+
+    /* --- LAYER 10: SHIELD --- */
+    if (loadout.shield && weaponPose !== 'cast') {
+      drawPaperDollShield(heroG, fxG, loadout, cx + 16, 53 + bodyDy, f);
+    }
+
+    /* --- AMBIENT FX --- */
+    if (loadout.unbreakable) {
+      fxG.set(cx - 17, 20 + ((f * 17) % 66), '#fff3a8');
+      fxG.set(cx + 17, 86 - ((f * 13) % 60), '#f2c84b');
+    }
+    if (loadout.runeCount > 0) {
+      const ang = f * (Math.PI / 2);
+      const rx = Math.round(cx + Math.cos(ang) * 19);
+      const ry = Math.round(48 + Math.sin(ang) * 9);
+      fxG.set(rx, ry, '#70eeff');
+      fxG.set(rx, ry - 1, '#ffffff');
+    }
+    if (pose === 'cast') {
+      // Orbiting Sapphire-Gold Pixel Arcane Rune Mandala above raised hand!
+      const mx = cx + 20;
+      const my = 24 + bodyDy;
+      fxG.ellipse(mx, my, 2.2, 2.2, '#ffffff');
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + f * 0.45;
+        const px = Math.round(mx + Math.cos(ang) * 7);
+        const py = Math.round(my + Math.sin(ang) * 7);
+        fxG.set(px, py, i % 3 === 0 ? '#fff7ba' : '#61e4ff');
+      }
+      fxG.set(mx, my - 9 - (f & 1), '#ffffff');
+      fxG.set(mx, my + 9 + (f & 1), '#61e4ff');
+      fxG.set(mx - 9, my, '#61e4ff');
+      fxG.set(mx + 9, my, '#fff7ba');
+    }
+    if (pose === 'victory') {
+      [
+        [cx - 19, 18 + (f & 1)],
+        [cx + 18, 22 - (f & 1)],
+        [cx - 11, 11 + ((f + 1) & 1)],
+        [cx + 13, 14 + (f & 1)]
+      ].forEach(([sx, sy], i) => {
+        const c = (i + f) % 2 === 0 ? '#fff7ba' : '#f2c84b';
+        fxG.set(sx, sy, c);
+        if ((i + f) % 2 === 0) {
+          fxG.set(sx - 1, sy, c);
+          fxG.set(sx + 1, sy, c);
+          fxG.set(sx, sy - 1, c);
+          fxG.set(sx, sy + 1, c);
+        }
+      });
+    }
+    if (loadout.injured) {
+      fxG.set(cx + 6, 41 + bodyDy, f % 2 === 0 ? '#ff3b3b' : '#9e1515');
+      fxG.set(cx + 7, 42 + bodyDy, '#ff3b3b');
+    }
+  }
+
+  // Helper: wicked curved double-bit battleaxe blade (NOT a circle/lollipop!)
+  function drawCrescentAxeHead(heroG, fxG, ax, ay, wRamp, accentCol) {
+    // Central steel collar
+    heroG.shadedCylinder(ax - 1, ay - 3, 3, 7, PAL.gold, true);
+    // Curved double bearded blades flaring sharply at top & bottom, concave near shaft
+    for (let dy = -7; dy <= 7; dy++) {
+      const absY = Math.abs(dy);
+      const minX = absY <= 2 ? 2 : absY <= 4 ? 3 : 4;
+      const maxX = absY <= 1 ? 5 : absY <= 4 ? 7 : absY <= 6 ? 8 : 6;
+      for (let dx = minX; dx <= maxX; dx++) {
+        const isEdge = dx === maxX || (absY >= 6 && dx >= maxX - 1);
+        const col = isEdge ? wRamp.h : dx >= maxX - 2 ? wRamp.l : wRamp.m;
+        heroG.set(ax - dx, ay + dy, col);
+        heroG.set(ax + dx, ay + dy, col);
+      }
+    }
+    // Top axe spear spike
+    heroG.vline(ax, ay - 9, 6, wRamp.h);
+    heroG.set(ax - 1, ay - 5, wRamp.l);
+    heroG.set(ax + 1, ay - 5, wRamp.m);
+    // Glowing runes on blades
+    fxG.set(ax - 5, ay, accentCol);
+    fxG.set(ax + 5, ay, accentCol);
+  }
+
+  // Helper: lush multi-layered pixel-art crescent sword slash wave
+  function drawPixelSlashArc(fxG, cx, cy, rx, ry, startA, endA, mainCol, trailCol) {
+    const steps = 28;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ang = startA + (endA - startA) * t;
+      const thickness = Math.round(Math.sin(t * Math.PI) * 3.2);
+      const bx = cx + Math.cos(ang) * rx;
+      const by = cy + Math.sin(ang) * ry;
+      for (let k = 0; k <= thickness; k++) {
+        const px = Math.round(bx - Math.cos(ang) * k * 1.15);
+        const py = Math.round(by - Math.sin(ang) * k * 1.15);
+        const col = k === 0 ? '#ffffff' : k === 1 ? mainCol : trailCol;
+        fxG.set(px, py, col);
+      }
+    }
+  }
+
+  function drawPaperDollWeapon(heroG, fxG, loadout, cx, bodyDy, weaponPose, f) {
+    const wType = loadout.weapon.type;
+    const wRamp = PAL[loadout.weapon.mat] || PAL.steel;
+    const guardRamp = wType === 'crimson_blade' || wType === 'aethel' || wType === 'lightning_blade' ? PAL.gold : PAL.bronze;
+
+    // Crisp zero-jagged alignment: upright in idle/victory, crisp diagonal in slash!
+    let gx = cx - 15;
+    let gy = 54 + bodyDy;
+    let tilt = 0;
+
+    if (weaponPose === 'raised') {
+      gx = cx - 16;
+      gy = 31 + bodyDy;
+      tilt = 0.25;
+    } else if (weaponPose === 'victory') {
+      gx = cx - 16;
+      gy = 32 + bodyDy;
+      tilt = 0;
+    } else if (weaponPose === 'slash') {
+      gx = cx - 9;
+      gy = 50 + bodyDy;
+      tilt = 0.85;
+    } else if (weaponPose === 'windup') {
+      gx = cx - 17;
+      gy = 50 + bodyDy;
+      tilt = -0.25;
+    }
+
+    const bladePoint = (dist, perp) => {
+      if (tilt === 0) return [gx + perp, gy - dist];
+      const sin = Math.sin(tilt);
+      const cos = Math.cos(tilt);
+      return [Math.round(gx + dist * sin + perp * cos), Math.round(gy - dist * cos + perp * sin)];
+    };
+
+    if (wType === 'bow') {
+      for (let t = -18; t <= 18; t++) {
+        const bend = Math.round(Math.cos((t / 18) * (Math.PI / 2)) * 5);
+        heroG.set(gx - 2 - bend, gy + t, PAL.wood.l);
+        heroG.set(gx - 1 - bend, gy + t, PAL.wood.m);
+      }
+      heroG.vline(gx - 1, gy - 17, 35, '#d4e6f2');
+      heroG.hline(gx - 7, gy, 11, PAL.gold.l);
+      fxG.set(gx - 8, gy, '#70eeff');
+      return;
+    }
+
+    if (wType === 'staff') {
+      for (let d = -12; d <= 34; d++) {
+        const [px, py] = bladePoint(d, 0);
+        heroG.set(px, py, PAL.wood.m);
+        heroG.set(px + 1, py, PAL.wood.d);
+      }
+      const [ox, oy] = bladePoint(38, 0);
+      heroG.shadedEllipse(ox, oy, 3.6, 3.6, PAL.emerald);
+      fxG.set(ox, oy, '#ffffff');
+      fxG.set(ox - 1, oy - 1, '#96f7be');
+      if (f % 2 === 0) {
+        fxG.set(ox - 4, oy, '#61d7ff');
+        fxG.set(ox + 4, oy, '#61d7ff');
+      }
+      return;
+    }
+
+    if (wType === 'axe') {
+      const shaftTop = weaponPose === 'victory' ? 21 : 30;
+      for (let d = -10; d <= shaftTop; d++) {
+        const [px, py] = bladePoint(d, 0);
+        heroG.set(px, py, PAL.wood.m);
+        heroG.set(px + 1, py, PAL.wood.d);
+      }
+      const [ax, ay] = bladePoint(shaftTop - 4, 0);
+      drawCrescentAxeHead(heroG, fxG, ax, ay, wRamp, '#ff7738');
+      return;
+    }
+
+    if (wType === 'hammer') {
+      for (let d = -10; d <= 26; d++) {
+        const [px, py] = bladePoint(d, 0);
+        heroG.set(px, py, PAL.bronze.m);
+        heroG.set(px + 1, py, PAL.bronze.d);
+      }
+      const [hx, hy] = bladePoint(26, 0);
+      heroG.shadedCylinder(hx - 6, hy - 4, 13, 9, PAL.steel, true);
+      heroG.hline(hx - 6, hy - 4, 13, PAL.gold.l);
+      heroG.hline(hx - 6, hy + 4, 13, PAL.gold.m);
+      fxG.set(hx, hy, f % 2 === 0 ? '#70eeff' : '#fff7ba');
+      return;
+    }
+
+    if (wType === 'spear' || wType === 'trident') {
+      for (let d = -14; d <= 30; d++) {
+        const [px, py] = bladePoint(d, 0);
+        heroG.set(px, py, PAL.bronze.m);
+      }
+      for (let d = 30; d <= 40; d++) {
+        const [px, py] = bladePoint(d, 0);
+        heroG.set(px, py, wRamp.h);
+        if (d < 37) {
+          const [pxL, pyL] = bladePoint(d, -1);
+          const [pxR, pyR] = bladePoint(d, 1);
+          heroG.set(pxL, pyL, wRamp.l);
+          heroG.set(pxR, pyR, wRamp.m);
+        }
+      }
+      if (wType === 'trident') {
+        for (let d = 30; d <= 37; d++) {
+          const [l1, l2] = bladePoint(d, -3);
+          const [r1, r2] = bladePoint(d, 3);
+          heroG.set(l1, l2, PAL.luminita.h);
+          heroG.set(r1, r2, PAL.luminita.l);
+        }
+        const [b1, b2] = bladePoint(30, -2);
+        const [b3, b4] = bladePoint(30, 2);
+        heroG.line(b1, b2, b3, b4, PAL.gold.l);
+      }
+      return;
+    }
+
+    // Crisp Straight / Slashing Swords & Greatswords
+    const isHeavy = wType === 'greatsword' || wType === 'crimson_blade' || wType === 'lightning_blade' || wType === 'aethel';
+    const isDagger = wType === 'dagger';
+    const isShort = wType === 'short_sword';
+    const bladeLen = isDagger ? 17 : isShort ? 25 : isHeavy ? 36 : 31;
+    const halfBladeW = isHeavy ? 2 : 1;
+
+    // Hilt & Pommel
+    for (let d = -8; d <= 2; d++) {
+      const [px, py] = bladePoint(d, 0);
+      heroG.set(px, py, PAL.leather.d);
+      heroG.set(px + 1, py, PAL.leather.m);
+    }
+    const [pomX, pomY] = bladePoint(-9, 0);
+    heroG.rect(pomX - 1, pomY - 1, 3, 3, guardRamp.l);
+    heroG.set(pomX, pomY, wType === 'crimson_blade' ? '#ff3d4d' : guardRamp.h);
+
+    // Ornate Winged Crossguard
+    const guardHalf = isHeavy ? 6 : isDagger ? 3 : 4;
+    for (let s = -guardHalf; s <= guardHalf; s++) {
+      const wingLift = isHeavy && Math.abs(s) >= guardHalf - 1 ? 1 : 0;
+      const [gx1, gy1] = bladePoint(3 + wingLift, s);
+      const [gx2, gy2] = bladePoint(4 + wingLift, s);
+      heroG.set(gx1, gy1, guardRamp.m);
+      heroG.set(gx2, gy2, Math.abs(s) >= guardHalf - 1 ? guardRamp.h : guardRamp.l);
+    }
+    const [cgX, cgY] = bladePoint(3, 0);
+    heroG.set(cgX, cgY, loadout.weaponGlow || guardRamp.h);
+
+    // Razor-Sharp Beveled Blade with Glowing Rune Fuller
+    for (let d = 5; d <= bladeLen; d++) {
+      const tipNarrow = d > bladeLen - 5 ? Math.max(0, halfBladeW - Math.floor((d - (bladeLen - 5)) / 2)) : halfBladeW;
+      for (let s = -tipNarrow; s <= tipNarrow; s++) {
+        const [bx, by] = bladePoint(d, s);
+        let col;
+        if (s === 0 && d < bladeLen - 4) {
+          col = loadout.weaponGlow && (d + f) % 3 === 0 ? loadout.weaponGlow : wRamp.h;
+        } else if (s < 0) {
+          col = wRamp.h;
+        } else if (s === 0) {
+          col = wRamp.l;
+        } else {
+          col = wRamp.m;
+        }
+        heroG.set(bx, by, col);
+      }
+    }
+
+    if (loadout.weaponGlow) {
+      const sparkD = 9 + ((f * 7) % Math.max(8, bladeLen - 11));
+      const [sx, sy] = bladePoint(sparkD, 0);
+      fxG.set(sx, sy, '#ffffff');
+      fxG.set(sx - 1, sy, loadout.weaponGlow);
+      fxG.set(sx + 1, sy, loadout.weaponGlow);
+    }
+
+    if (weaponPose === 'slash') {
+      drawPixelSlashArc(fxG, cx + 1, 49, 24, 19, -1.0, 0.95, loadout.weaponGlow || '#fff2a6', PAL.fire.m);
+    }
+  }
+
+  function drawPaperDollShield(heroG, fxG, loadout, sx, sy, f) {
+    const shType = loadout.shield.type;
+    const shRamp = PAL[loadout.shield.mat] || PAL.iron;
+    const rimRamp = shType === 'crimson_tower' || shType === 'lion' || shType === 'helion' ? PAL.gold : PAL.steel;
+
+    if (shType === 'buckler') {
+      heroG.shadedEllipse(sx, sy, 6, 7, PAL.wood);
+      heroG.shadedEllipse(sx, sy, 2.2, 2.5, PAL.iron);
+      return;
+    }
+
+    const isTower = shType === 'crimson_tower' || shType === 'helion';
+    const halfW = isTower ? 7 : 6;
+    const topY = sy - (isTower ? 12 : 10);
+    const botY = sy + (isTower ? 13 : 11);
+
+    for (let y = topY; y <= botY; y++) {
+      const t = (y - topY) / Math.max(1, botY - topY);
+      const curHalf = t < 0.58 ? halfW : Math.max(1, Math.round(halfW * (1 - (t - 0.58) / 0.46)));
+      for (let x = sx - curHalf; x <= sx + curHalf; x++) {
+        const isBorder = y === topY || y === botY || x === sx - curHalf || x === sx + curHalf;
+        if (isBorder) {
+          heroG.set(x, y, x < sx || y === topY ? rimRamp.h : rimRamp.m);
+        } else {
+          const u = (x - (sx - curHalf)) / Math.max(1, curHalf * 2);
+          heroG.set(x, y, u < 0.35 ? shRamp.l : u < 0.72 ? shRamp.m : shRamp.d);
+        }
+      }
+    }
+
+    if (shType === 'crimson_tower' || shType === 'helion') {
+      heroG.vline(sx, topY + 3, botY - topY - 6, PAL.gold.h);
+      heroG.hline(sx - 4, sy - 1, 9, PAL.gold.h);
+      heroG.rect(sx - 1, sy - 2, 3, 3, '#fff7ba');
+      if (f % 2 === 0) fxG.set(sx, sy - 1, '#ffffff');
+    } else if (shType === 'lion') {
+      heroG.shadedEllipse(sx, sy - 1, 3.6, 3.8, PAL.gold);
+      heroG.set(sx - 1, sy - 2, '#fff7ba');
+      heroG.set(sx + 1, sy - 2, '#fff7ba');
+      heroG.set(sx, sy, PAL.gold.d);
+    } else if (shType === 'quartz') {
+      heroG.line(sx, sy - 6, sx + 3, sy, PAL.luminita.h);
+      heroG.line(sx, sy - 6, sx - 3, sy, '#ffffff');
+      heroG.line(sx, sy + 6, sx + 3, sy, PAL.luminita.l);
+      heroG.line(sx, sy + 6, sx - 3, sy, PAL.luminita.m);
+      fxG.set(sx, sy - 1, f % 2 === 0 ? '#ffffff' : '#70eeff');
+    } else if (shType === 'bark') {
+      heroG.vline(sx, sy - 5, 11, PAL.emerald.l);
+      heroG.hline(sx - 3, sy - 1, 7, PAL.emerald.h);
+    } else {
+      heroG.vline(sx, topY + 2, botY - topY - 4, shRamp.h);
+      heroG.shadedEllipse(sx, sy - 1, 2.2, 2.4, rimRamp);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     6. PUBLIC PAPER DOLL RENDERER + INTERACTIVE POSE & ANIMATION LOOP
+     ------------------------------------------------------------------------ */
+  let paperDollPose = 'idle';
+  let paperDollTimer = null;
+  let paperDollFrame = 0;
+  let paperDollCanvasId = null;
+  let paperDollStateGetter = null;
+  let equipFlashFrames = 0;
+  let equipFlashColor = '#ffd86b';
+
+  function triggerEquipFlash(rarity) {
+    equipFlashFrames = 6;
+    const r = String(rarity || '').toLowerCase();
+    equipFlashColor =
+      r.includes('mitic') || r.includes('legend')
+        ? '#ffd245'
+        : r.includes('epic')
+        ? '#c084fc'
+        : r.includes('rar')
+        ? '#60a5fa'
+        : '#f4d068';
+  }
+
+  function setPaperDollPose(pose) {
+    if (pose === 'idle' || pose === 'attack' || pose === 'cast' || pose === 'victory') {
+      paperDollPose = pose;
+      paperDollFrame = 0;
+      if (paperDollCanvasId && typeof paperDollStateGetter === 'function') {
+        drawHeroAvatar(paperDollCanvasId, paperDollStateGetter());
+      }
+    }
+  }
+
+  function getPaperDollPose() {
+    return paperDollPose;
+  }
+
+  function drawHeroAvatar(canvasId, state, opts = {}) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
     const w = canvas.width;
     const h = canvas.height;
-
+    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, w, h);
 
-    const hero = (state && state.hero) || {};
-    const faction = hero.faction || 'ogriy';
-    const style = hero.combatStyle || 'titan';
-    const eq = (state && state.equipment) || {};
-    const activeMount = state && state.mounts && state.mounts.active;
+    const loadout = resolveLoadout(state);
+    const frameIdx = opts.frame !== undefined ? opts.frame : paperDollFrame;
+    const pose = opts.pose || (opts.compact ? 'idle' : paperDollPose);
 
-    // 1. Faction-themed background vignette (Ogriy Solar Gold vs Khair Magma Crimson)
-    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.42, 10, w * 0.5, h * 0.5, w * 0.75);
-    if (faction === 'khair') {
-      bgGrad.addColorStop(0, 'rgba(230, 72, 59, 0.28)');
-      bgGrad.addColorStop(0.55, 'rgba(32, 16, 14, 0.94)');
-      bgGrad.addColorStop(1, 'rgba(9, 6, 6, 1)');
+    const bgG = new PixelGrid(65, 105);
+    const heroG = new PixelGrid(65, 105);
+    const fxG = new PixelGrid(65, 105);
+
+    drawGothicAlcoveBg(bgG, loadout, frameIdx);
+    drawPaperDollHero(heroG, fxG, loadout, frameIdx, pose);
+    heroG.applyOutline('#0a080c');
+
+    if (!opts.compact && equipFlashFrames > 0) {
+      const burstR = (7 - equipFlashFrames) * 4;
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + equipFlashFrames * 0.4;
+        const sx = Math.round(32 + Math.cos(ang) * burstR);
+        const sy = Math.round(48 + Math.sin(ang) * (burstR * 1.25));
+        fxG.set(sx, sy, i % 2 === 0 ? '#ffffff' : equipFlashColor);
+      }
+    }
+
+    if (opts.compact || (w <= 150 && h <= 200)) {
+      const scale = Math.max(1, Math.floor(Math.min(w / 62, h / 92)));
+      const crop = { x: 1, y: 6, w: 62, h: 92 };
+      const ox = Math.floor((w - crop.w * scale) / 2);
+      const oy = Math.floor((h - crop.h * scale) / 2);
+      ctx.fillStyle = '#0c0908';
+      ctx.fillRect(0, 0, w, h);
+      bgG.flushToCanvas(ctx, ox, oy, scale, crop);
+      heroG.flushToCanvas(ctx, ox, oy, scale, crop);
+      fxG.flushToCanvas(ctx, ox, oy, scale, crop);
     } else {
-      bgGrad.addColorStop(0, 'rgba(212, 168, 67, 0.26)');
-      bgGrad.addColorStop(0.55, 'rgba(28, 22, 16, 0.92)');
-      bgGrad.addColorStop(1, 'rgba(9, 7, 6, 1)');
-    }
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // 2. Mount Aura behind Hero
-    if (activeMount) {
-      const isIgnifer = activeMount === 'ignifer';
-      const auraGrad = ctx.createRadialGradient(w * 0.5, h * 0.72, 8, w * 0.5, h * 0.72, 86);
-      auraGrad.addColorStop(
-        0,
-        isIgnifer
-          ? 'rgba(255, 94, 36, 0.58)'
-          : faction === 'khair'
-          ? 'rgba(230, 72, 59, 0.35)'
-          : 'rgba(244, 208, 104, 0.34)'
-      );
-      auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = auraGrad;
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.72, 86, 0, Math.PI * 2);
-      ctx.fill();
+      const scale = Math.max(1, Math.floor(Math.min(w / 65, h / 105)));
+      const ox = Math.floor((w - 65 * scale) / 2);
+      const oy = Math.floor((h - 105 * scale) / 2);
+      ctx.fillStyle = '#0c0908';
+      ctx.fillRect(0, 0, w, h);
+      bgG.flushToCanvas(ctx, ox, oy, scale);
+      heroG.flushToCanvas(ctx, ox, oy, scale);
+      fxG.flushToCanvas(ctx, ox, oy, scale);
     }
 
-    // 3. Faction & Style Halo Ring behind head
     ctx.save();
-    ctx.strokeStyle =
-      style === 'destructor'
-        ? 'rgba(230, 72, 59, 0.72)'
-        : style === 'sombra'
-        ? 'rgba(78, 214, 121, 0.68)'
-        : 'rgba(244, 208, 104, 0.68)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.28, 38, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // 4. Cloak layer
-    if (eq.cloak) {
-      ctx.fillStyle = style === 'sombra' ? '#123624' : faction === 'khair' ? '#59120e' : '#4a1410';
-      ctx.strokeStyle = style === 'sombra' ? '#4ed679' : '#d4a843';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.29, h * 0.33);
-      ctx.lineTo(w * 0.15, h * 0.88);
-      ctx.lineTo(w * 0.85, h * 0.88);
-      ctx.lineTo(w * 0.71, h * 0.33);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // 5. Cuisses (Quijotes) & Boots (Grebas)
-    ctx.fillStyle = eq.cuisses ? '#3d3124' : '#251e16';
-    ctx.strokeStyle = eq.cuisses ? '#d4a843' : '#5c4a32';
-    ctx.lineWidth = 1.6;
-    ctx.fillRect(w * 0.37, h * 0.6, 13, 25);
-    ctx.strokeRect(w * 0.37, h * 0.6, 13, 25);
-    ctx.fillRect(w * 0.52, h * 0.6, 13, 25);
-    ctx.strokeRect(w * 0.52, h * 0.6, 13, 25);
-
-    ctx.fillStyle = eq.boots ? '#4a3822' : '#211b14';
-    ctx.strokeStyle = eq.boots ? '#f4d068' : '#5c4a32';
-    ctx.fillRect(w * 0.36, h * 0.72, 15, 30);
-    ctx.strokeRect(w * 0.36, h * 0.72, 15, 30);
-    ctx.fillRect(w * 0.51, h * 0.72, 15, 30);
-    ctx.strokeRect(w * 0.51, h * 0.72, 15, 30);
-
-    // 6. Torso Cuirass
-    const hasHighArmor =
-      eq.armor &&
-      (eq.armor.includes('imperial') || eq.armor.includes('templo') || eq.armor.includes('luminita'));
-    ctx.fillStyle = hasHighArmor ? '#4a3819' : eq.armor ? '#2d2419' : '#1c1712';
-    ctx.strokeStyle = hasHighArmor ? '#f4d068' : '#b88e35';
-    ctx.lineWidth = 2;
-
-    ctx.beginPath();
-    ctx.moveTo(w * 0.27, h * 0.34);
-    ctx.quadraticCurveTo(w * 0.5, h * 0.28, w * 0.73, h * 0.34);
-    ctx.lineTo(w * 0.65, h * 0.62);
-    ctx.lineTo(w * 0.35, h * 0.62);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 7. Pauldrons (Hombreras) & Bracers (Brazales) & Belt (Cinturón)
-    if (eq.pauldrons) {
-      ctx.fillStyle = '#57401c';
-      ctx.strokeStyle = '#f4d068';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(w * 0.26, h * 0.36, 11, Math.PI * 0.8, Math.PI * 2.1);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(w * 0.74, h * 0.36, 11, Math.PI * 0.9, Math.PI * 2.2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    if (eq.belt) {
-      ctx.fillStyle = '#3b2812';
-      ctx.strokeStyle = '#f4d068';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(w * 0.34, h * 0.57, w * 0.32, 7);
-      ctx.strokeRect(w * 0.34, h * 0.57, w * 0.32, 7);
-    }
-
-    if (eq.bracers) {
-      ctx.fillStyle = '#473419';
-      ctx.strokeStyle = '#d4a843';
-      ctx.fillRect(w * 0.2, h * 0.45, 8, 16);
-      ctx.fillRect(w * 0.72, h * 0.45, 8, 16);
-    }
-
-    // 8. Faction Crest & Amulet on Chestplate
-    ctx.fillStyle = faction === 'khair' ? '#ff6859' : '#f4d068';
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.45, 8, 0, Math.PI * 2);
-    ctx.fill();
-    if (eq.amulet) {
-      ctx.strokeStyle = '#4ac0f0';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-
-    // 9. Head & Helm
-    ctx.fillStyle = eq.helm ? '#3a2e1f' : '#c9a37e';
-    ctx.strokeStyle = '#f4d068';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.23, 17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing Eye Visor
-    ctx.fillStyle = faction === 'khair' ? '#ff7058' : style === 'sombra' ? '#4ed679' : '#58d5ff';
-    ctx.fillRect(w * 0.43, h * 0.22, 6, 3);
-    ctx.fillRect(w * 0.52, h * 0.22, 6, 3);
-
-    // Crown crest if legendary helm
-    if (eq.helm && (eq.helm.includes('corona') || eq.helm.includes('diadema'))) {
-      ctx.fillStyle = '#f4d068';
-      ctx.beginPath();
-      ctx.moveTo(w * 0.41, h * 0.15);
-      ctx.lineTo(w * 0.45, h * 0.08);
-      ctx.lineTo(w * 0.5, h * 0.13);
-      ctx.lineTo(w * 0.55, h * 0.08);
-      ctx.lineTo(w * 0.59, h * 0.15);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // 10. Weapon (Right Hand of Hero / Left side of viewer)
-    if (eq.weapon) {
-      const isMythicWeapon =
-        eq.weapon.includes('aethel') || eq.weapon.includes('rayo') || eq.weapon.includes('prisma');
-      ctx.save();
-      ctx.translate(w * 0.21, h * 0.52);
-      ctx.rotate(-0.22);
-      ctx.fillStyle = isMythicWeapon ? '#fff5c0' : style === 'destructor' ? '#ffb4a8' : '#d6d2c4';
-      ctx.strokeStyle = isMythicWeapon ? '#f4d068' : '#8c7647';
-      ctx.lineWidth = 1.8;
-      // Blade
-      ctx.beginPath();
-      ctx.moveTo(-4, 15);
-      ctx.lineTo(style === 'destructor' ? -8 : -5, -52);
-      ctx.lineTo(0, -65);
-      ctx.lineTo(style === 'destructor' ? 8 : 5, -52);
-      ctx.lineTo(4, 15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Crossguard
-      ctx.fillStyle = '#d4a843';
-      ctx.fillRect(-13, 12, 26, 5);
-      ctx.restore();
-    }
-
-    // 11. Shield or Off-Hand Dual Dagger (Left Hand of Hero / Right side of viewer)
-    if (eq.shield) {
-      ctx.save();
-      ctx.translate(w * 0.78, h * 0.5);
-      ctx.fillStyle = style === 'titan' ? '#382a16' : '#2e2214';
-      ctx.strokeStyle = '#f4d068';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-16, -24);
-      ctx.lineTo(16, -24);
-      ctx.lineTo(14, 6);
-      ctx.lineTo(0, 26);
-      ctx.lineTo(-14, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = faction === 'khair' ? '#e6483b' : '#d4a843';
-      ctx.beginPath();
-      ctx.arc(0, -4, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 12. Bottom Faction & Combat Style Tag on Canvas
-    ctx.save();
-    ctx.fillStyle = 'rgba(10, 8, 6, 0.82)';
-    ctx.fillRect(6, h - 20, w - 12, 15);
-    ctx.strokeStyle = 'rgba(212, 168, 67, 0.45)';
-    ctx.strokeRect(6, h - 20, w - 12, 15);
-    ctx.fillStyle = '#f4d068';
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.88)';
+    ctx.fillRect(8, h - 22, w - 16, 16);
+    ctx.strokeStyle = loadout.faction === 'khair' ? 'rgba(230, 72, 59, 0.7)' : 'rgba(212, 168, 67, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(8, h - 22, w - 16, 16);
+    ctx.fillStyle = loadout.faction === 'khair' ? '#ff9482' : '#f4d068';
     ctx.font = 'bold 9px Cinzel, serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(
-      `${faction === 'khair' ? '🌋 KHAIR' : '☀️ OGRIY'} • ${style.toUpperCase()}`,
+      `${loadout.faction === 'khair' ? '🌋 KHAIR' : '☀️ OGRIY'} • ${loadout.style.toUpperCase()}`,
       w * 0.5,
-      h - 10
+      h - 14
     );
     ctx.restore();
   }
 
-  return {
-    drawHeroAvatar
+  function startPaperDollLoop(canvasId, getStateFn) {
+    paperDollCanvasId = canvasId;
+    paperDollStateGetter = getStateFn;
+    if (paperDollTimer) return;
+    paperDollTimer = setInterval(() => {
+      paperDollFrame = (paperDollFrame + 1) % 64;
+      if (equipFlashFrames > 0) equipFlashFrames -= 1;
+      if (paperDollCanvasId && typeof paperDollStateGetter === 'function') {
+        const pane = document.getElementById('module-pane-hero');
+        if (pane && !pane.classList.contains('module-hidden')) {
+          drawHeroAvatar(paperDollCanvasId, paperDollStateGetter());
+        }
+      }
+    }, 190);
+  }
+
+  function stopPaperDollLoop() {
+    if (paperDollTimer) {
+      clearInterval(paperDollTimer);
+      paperDollTimer = null;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     7. BATTLE STAGE 3/4 RIGHT-FACING PIXEL-ART HERO RENDERER
+     Grid: 74x72 logical pixels -> rendered @ 3x on #gdl-battle-canvas
+     Face/Helm, Weapon & Shield NEVER block each other!
+     ------------------------------------------------------------------------ */
+  function drawCombatHero(ctx, centerX, centerY, combatState, appState, animInfo = {}) {
+    const loadout = resolveLoadout(appState);
+    const now = animInfo.now || performance.now();
+    const lunge = animInfo.lunge || 0;
+    const hitShake = animInfo.hitShake || 0;
+    const flash = animInfo.flash || null;
+    const stanceColor = animInfo.stanceColor || '#4ac0f0';
+    const defZone = (combatState && combatState.defendZone) || 'torso';
+    const isKhair = loadout.faction === 'khair';
+
+    const idleFrame = Math.floor(now / 185) % 4;
+    const isAttacking = lunge > 2.5;
+    const isSuper = flash && flash.side === 'enemy' && flash.type === 'super' && flash.alpha > 0.15;
+    const isSpell = flash && flash.side === 'enemy' && flash.type === 'spell' && flash.alpha > 0.15;
+    const isHit = hitShake > 1.8;
+
+    const scale = 3;
+    const gW = 74;
+    const gH = 72;
+    const heroG = new PixelGrid(gW, gH);
+    const fxG = new PixelGrid(gW, gH);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(centerX, centerY);
+
+    // 1. Tactical Runic Pedestal
+    ctx.fillStyle = isKhair ? 'rgba(230, 72, 59, 0.24)' : 'rgba(212, 168, 67, 0.24)';
+    ctx.strokeStyle = stanceColor;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 66, 74, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(244, 208, 104, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 66, 52, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 2. Dynamic Martial Battle Stance facing RIGHT!
+    const cx = 31 + (isAttacking ? 5 : isHit ? -3 : 0);
+    const dy = isAttacking ? 2 : (idleFrame === 1 || idleFrame === 2 ? -1 : 0);
+    const headDy = isAttacking ? 2 : (idleFrame === 2 ? -1 : 0);
+    const skinRamp = loadout.skinRamp || (isKhair ? PAL.skin_khair : PAL.skin_ogriy);
+    const hairRamp = loadout.hairRamp || (isKhair ? PAL.obsidian : PAL.hair_ogriy);
+    const eyeCol = loadout.eyeColor || (isKhair ? '#ff7438' : '#61e4ff');
+    const facial = (loadout.appearance && loadout.appearance.facial) || 'none';
+
+    heroG.ellipse(cx, 62, 14, 2.6, 'rgba(6,4,4,0.65)');
+
+    // --- Cape billowing dramatically LEFT ---
+    if (loadout.cloak) {
+      const cRamp = PAL[loadout.cloak.mat] || PAL.crimson;
+      const trim = loadout.cloak.mat === 'crimson' || loadout.cloak.mat === 'solar' ? PAL.gold.l : PAL.steel.l;
+      for (let i = 0; i < 34; i++) {
+        const y = 25 + i + (i < 10 ? dy : 0);
+        const t = i / 33;
+        const wind = Math.round(Math.sin(t * 4.0 + idleFrame * 1.6) * (1.8 + t * 2.5));
+        const xRight = cx - 4 - Math.floor(t * 2);
+        const xLeft = cx - 13 - Math.floor(t * 12) + wind - (isAttacking ? 4 : 0);
+        for (let x = xLeft; x <= xRight; x++) {
+          const u = (x - xLeft) / Math.max(1, xRight - xLeft);
+          heroG.set(x, y, i >= 32 ? trim : u < 0.25 ? cRamp.d : u < 0.65 ? cRamp.m : cRamp.l);
+        }
+      }
+    }
+
+    // --- Athletic Bent-Knee Martial Legs facing RIGHT ---
+    const legRamp = loadout.legs ? PAL[loadout.legs.mat] || PAL.iron : PAL.cloth;
+    const bootRamp = loadout.boots ? PAL[loadout.boots.mat] || PAL.iron : PAL.leather;
+
+    // Back leg planted rear-left (bent knee)
+    heroG.shadedLimb(cx - 5, 44, cx - 10, 52, 2.7, legRamp);
+    heroG.shadedLimb(cx - 10, 52, cx - 12, 60, 2.5, bootRamp);
+    heroG.rect(cx - 14, 60, 9, 3, bootRamp.m);
+    // Front leg lunging forward-right (bent athletic knee!)
+    heroG.shadedLimb(cx + 3, 44, cx + 9, 51, 2.8, legRamp);
+    heroG.shadedLimb(cx + 9, 51, cx + 7, 60, 2.6, bootRamp);
+    heroG.rect(cx + 5, 60, 10, 3, bootRamp.l);
+    if (loadout.legs) {
+      const kneeTrim = loadout.legs.mat === 'crimson' || loadout.legs.mat === 'solar' ? PAL.gold : PAL.steel;
+      heroG.shadedEllipse(cx - 10, 52, 2.5, 2.2, kneeTrim);
+      heroG.shadedEllipse(cx + 9, 51, 2.6, 2.2, kneeTrim);
+    }
+
+    // --- Shield Held on Back/Flank Side (or Lead Guard) WITHOUT Covering Face! ---
+    const shieldY = defZone === 'head' ? 27 + dy : defZone === 'legs' ? 46 + dy : 36 + dy;
+    const shieldX = cx + 12;
+
+    // --- 3/4 Angled Torso / Cuirass ---
+    const cRamp = loadout.chest ? PAL[loadout.chest.mat] || PAL.iron : PAL.cloth;
+    const cTrim =
+      loadout.chest && (loadout.chest.mat === 'crimson' || loadout.chest.mat === 'solar' || loadout.chest.mat === 'gold')
+        ? PAL.gold
+        : PAL.steel;
+    heroG.shadedTaper(cx, 25 + dy, 16, 13, 19, cRamp, true);
+    heroG.hline(cx - 6, 25 + dy, 13, cTrim.l);
+    if (loadout.chest) {
+      heroG.rect(cx + 1, 30 + dy, 4, 4, isKhair ? '#ff644a' : cTrim.h);
+      heroG.hline(cx - 5, 36 + dy, 11, cRamp.d);
+    }
+    const btRamp = loadout.belt ? PAL[loadout.belt.mat] || PAL.leather : PAL.leather;
+    heroG.shadedCylinder(cx - 6, 40 + dy, 14, 4, btRamp, true);
+    heroG.rect(cx + 1, 40 + dy, 3, 4, PAL.gold.l);
+
+    // --- Pauldrons ---
+    if (loadout.pauldrons) {
+      const pRamp = PAL[loadout.pauldrons.mat] || PAL.iron;
+      const pTrim = loadout.pauldrons.mat === 'crimson' || loadout.pauldrons.mat === 'solar' ? PAL.gold : PAL.steel;
+      heroG.shadedEllipse(cx - 8, 27 + dy, 4.6, 3.8, pRamp);
+      heroG.shadedEllipse(cx + 7, 27 + dy, 4.8, 4.0, pRamp);
+      heroG.hline(cx + 3, 30 + dy, 8, pTrim.l);
+      if (loadout.pauldrons.type === 'spiked') {
+        heroG.line(cx - 10, 24 + dy, cx - 14, 20 + dy, pTrim.h);
+        heroG.line(cx + 9, 24 + dy, cx + 13, 20 + dy, pTrim.h);
+      }
+    }
+
+    // --- Head & Helmet (100% CLEAR & READABLE facing RIGHT!) ---
+    heroG.shadedCylinder(cx - 1, 21 + headDy, 4, 4, skinRamp);
+    heroG.shadedEllipse(cx + 1, 16 + headDy, 5.2, 5.6, skinRamp);
+    const visorCol = eyeCol;
+
+    if (loadout.helm && !loadout.hideHelm) {
+      const hRamp = PAL[loadout.helm.mat] || PAL.iron;
+      const hType = loadout.helm.type;
+      const hTrim = hType === 'crimson_helm' || hType === 'greathelm' ? PAL.gold : PAL.steel;
+      if (hType === 'crown' || hType === 'diadem') {
+        heroG.shadedEllipse(cx, 13 + headDy, 5.2, 2.8, hairRamp);
+        heroG.hline(cx - 4, 12 + headDy, 10, hTrim.l);
+        heroG.vline(cx - 2, 8 + headDy, 4, hTrim.h);
+        heroG.vline(cx + 1, 7 + headDy, 5, hTrim.h);
+        heroG.vline(cx + 4, 9 + headDy, 3, hTrim.l);
+        fxG.hline(cx + 2, 16 + headDy, 2, visorCol);
+      } else if (hType === 'hood') {
+        heroG.shadedEllipse(cx, 15 + headDy, 6.4, 5.6, hRamp);
+        heroG.rect(cx + 1, 15 + headDy, 5, 3, '#100c0d');
+        fxG.hline(cx + 2, 16 + headDy, 3, visorCol);
+      } else {
+        heroG.shadedEllipse(cx + 1, 16 + headDy, 6.2, 6.4, hRamp);
+        heroG.hline(cx - 4, 14 + headDy, 11, hTrim.l);
+        heroG.hline(cx + 1, 16 + headDy, 6, '#0b080a');
+        fxG.hline(cx + 2, 16 + headDy, 4, visorCol);
+        fxG.set(cx + 4, 16 + headDy, '#ffffff');
+        if (hType === 'crimson_helm' || hType === 'greathelm') {
+          const plRamp = hType === 'crimson_helm' ? PAL.crimson : PAL.gold;
+          const pWave = idleFrame & 1;
+          heroG.shadedEllipse(cx - 1, 9 + headDy, 3, 2, plRamp);
+          heroG.line(cx - 3, 9 + headDy, cx - 11, 11 + headDy + pWave, plRamp.l);
+          heroG.line(cx - 3, 10 + headDy, cx - 12, 13 + headDy + pWave, plRamp.m);
+        }
+      }
+    } else {
+      if (isKhair) {
+        heroG.line(cx - 2, 12 + headDy, cx - 6, 7 + headDy, PAL.obsidian.l);
+        heroG.line(cx + 3, 12 + headDy, cx + 6, 7 + headDy, PAL.obsidian.l);
+        fxG.hline(cx + 2, 16 + headDy, 3, eyeCol);
+      } else {
+        heroG.shadedEllipse(cx, 12 + headDy, 5.5, 2.8, hairRamp);
+        heroG.vline(cx - 4, 12 + headDy, 5, hairRamp.d);
+        heroG.set(cx + 3, 16 + headDy, eyeCol);
+      }
+      if (facial === 'beard') {
+        const bRamp = isKhair ? PAL.obsidian : hairRamp;
+        heroG.shadedTaper(cx + 2, 18 + headDy, 6, 4, 4, bRamp, false);
+      } else if (facial === 'scar') {
+        heroG.line(cx + 2, 14 + headDy, cx + 4, 19 + headDy, '#c93842');
+      }
+    }
+
+    // --- Shield (positioned cleanly on Hero's front flank, never obscuring face!) ---
+    const armRamp = loadout.bracers ? PAL[loadout.bracers.mat] || PAL.iron : PAL.cloth;
+    if (loadout.shield) {
+      drawPaperDollShield(heroG, fxG, loadout, shieldX, shieldY, idleFrame);
+    } else {
+      heroG.shadedCylinder(shieldX - 3, shieldY - 3, 5, 7, armRamp, true);
+    }
+    // Subtle Emerald Defend-Zone Indicator Bracket beside guarded body zone
+    const guardZoneY = defZone === 'head' ? 16 + headDy : defZone === 'legs' ? 50 : 34 + dy;
+    const guardCol = idleFrame % 2 === 0 ? '#59f299' : '#26a65b';
+    fxG.vline(cx + 20, guardZoneY - 6, 13, guardCol);
+    fxG.hline(cx + 17, guardZoneY - 7, 4, guardCol);
+    fxG.hline(cx + 17, guardZoneY + 7, 4, guardCol);
+
+    // --- Foreground Weapon Arm & Equipped Weapon (sweeping forward toward enemy!) ---
+    heroG.shadedLimb(cx - 7, 29 + dy, isAttacking ? cx + 8 : cx - 4, isAttacking ? 31 + dy : 37 + dy, 2.2, armRamp);
+    if (loadout.weapon) {
+      drawCombatPixelWeapon(heroG, fxG, loadout, cx, dy, { isAttacking, isSuper, isSpell, idleFrame });
+    }
+
+    // --- Stance Ambient Particles ---
+    const stancePxCol =
+      combatState && combatState.stance === 'furia_dragon'
+        ? '#ff5a3c'
+        : combatState && combatState.stance === 'velo_sombra'
+        ? '#59f299'
+        : '#61d7ff';
+    for (let i = 0; i < 6; i++) {
+      const px = cx - 15 + ((i * 9 + idleFrame * 3) % 32);
+      const py = 60 - ((i * 11 + idleFrame * 6) % 44);
+      fxG.set(px, py, i % 2 === 0 ? '#ffffff' : stancePxCol);
+    }
+
+    if (isSuper) {
+      for (let y = 2; y < 64; y += 2) {
+        fxG.set(cx + 15 + ((y + idleFrame) % 3) - 1, y, '#fff7ba');
+        fxG.set(cx + 16, y, '#ffd245');
+      }
+    } else if (isSpell) {
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI * 2 + now * 0.01;
+        fxG.set(Math.round(cx + 15 + Math.cos(ang) * 7), Math.round(28 + Math.sin(ang) * 7), a % 2 === 0 ? '#ffffff' : '#61d7ff');
+      }
+    }
+
+    heroG.applyOutline('#0a080c');
+
+    if (isHit) {
+      const flashCol = Math.floor(now / 60) % 2 === 0 ? '#ffffff' : '#ff6b6b';
+      for (let i = 0; i < heroG.data.length; i++) {
+        if (heroG.data[i] && heroG.data[i] !== '#0a080c' && heroG.data[i] !== 'rgba(6,4,4,0.65)') {
+          heroG.data[i] = flashCol;
+        }
+      }
+    }
+
+    const ox = Math.round(-(gW * scale) / 2 + 12);
+    const oy = Math.round(66 - 63 * scale);
+    heroG.flushToCanvas(ctx, ox, oy, scale);
+    fxG.flushToCanvas(ctx, ox, oy, scale);
+
+    // 3. Nameplate under Hero Pedestal
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.92)';
+    ctx.fillRect(-76, 56, 152, 18);
+    ctx.strokeStyle = stanceColor;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-76, 56, 152, 18);
+    ctx.fillStyle = '#fff5d6';
+    ctx.font = 'bold 10px Cinzel, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`⚜️ ${loadout.name} [GUARDIA: ${defZone.toUpperCase()}]`, 0, 65);
+
+    ctx.restore();
+  }
+
+  function drawCombatPixelWeapon(heroG, fxG, loadout, cx, dy, anim) {
+    const wType = loadout.weapon.type;
+    const wRamp = PAL[loadout.weapon.mat] || PAL.steel;
+    const guardRamp = wType === 'crimson_blade' || wType === 'aethel' || wType === 'lightning_blade' ? PAL.gold : PAL.bronze;
+
+    // Weapon held boldly forward/upward from combat weapon hand
+    const hx = anim.isAttacking ? cx + 11 : cx - 3;
+    const hy = anim.isAttacking ? 31 + dy : 37 + dy;
+    const ang = anim.isAttacking ? 1.42 : anim.isSuper ? 0.3 : 0.72;
+    const sin = Math.sin(ang);
+    const cos = Math.cos(ang);
+    const pt = (d, p) => [Math.round(hx + d * sin + p * cos), Math.round(hy - d * cos + p * sin)];
+
+    if (wType === 'bow') {
+      for (let t = -13; t <= 13; t++) {
+        const b = Math.round(Math.cos((t / 13) * (Math.PI / 2)) * 4);
+        heroG.set(cx + 14 + b, 31 + dy + t, PAL.wood.l);
+      }
+      heroG.vline(cx + 14, 19 + dy, 25, '#e0f0ff');
+      heroG.hline(cx + 11, 31 + dy, 12, PAL.gold.l);
+      fxG.set(cx + 23, 31 + dy, '#70eeff');
+      return;
+    }
+
+    if (wType === 'staff') {
+      for (let d = -8; d <= 28; d++) {
+        const [px, py] = pt(d, 0);
+        heroG.set(px, py, PAL.wood.m);
+      }
+      const [ox, oy] = pt(31, 0);
+      heroG.shadedEllipse(ox, oy, 3, 3, PAL.emerald);
+      fxG.set(ox, oy, '#ffffff');
+      return;
+    }
+
+    if (wType === 'axe') {
+      for (let d = -6; d <= 26; d++) {
+        const [px, py] = pt(d, 0);
+        heroG.set(px, py, PAL.wood.m);
+      }
+      const [ax, ay] = pt(23, 0);
+      drawCrescentAxeHead(heroG, fxG, ax, ay, wRamp, '#ff7738');
+    } else if (wType === 'hammer') {
+      for (let d = -6; d <= 24; d++) {
+        const [px, py] = pt(d, 0);
+        heroG.set(px, py, PAL.bronze.m);
+      }
+      const [mx, my] = pt(25, 0);
+      heroG.shadedCylinder(mx - 4, my - 4, 9, 8, PAL.steel, true);
+      fxG.set(mx, my, '#70eeff');
+    } else {
+      const len = wType === 'dagger' ? 16 : wType === 'aethel' || wType === 'crimson_blade' || wType === 'greatsword' ? 32 : 26;
+      for (let d = -5; d <= 2; d++) {
+        const [px, py] = pt(d, 0);
+        heroG.set(px, py, PAL.leather.d);
+      }
+      for (let s = -4; s <= 4; s++) {
+        const [gx, gy] = pt(3, s);
+        heroG.set(gx, gy, guardRamp.l);
+      }
+      for (let d = 4; d <= len; d++) {
+        const hw = d > len - 4 ? 0 : 1;
+        for (let s = -hw; s <= hw; s++) {
+          const [bx, by] = pt(d, s);
+          const col =
+            s === 0 && loadout.weaponGlow && (d + anim.idleFrame) % 3 === 0
+              ? loadout.weaponGlow
+              : s <= 0
+              ? wRamp.h
+              : wRamp.m;
+          heroG.set(bx, by, col);
+        }
+      }
+      if (loadout.weaponGlow) {
+        const [sx, sy] = pt(len - 4, 0);
+        fxG.set(sx, sy, '#ffffff');
+      }
+    }
+
+    // Thick Luminous Retro Pixel Crescent Slash Wave!
+    if (anim.isAttacking) {
+      drawPixelSlashArc(
+        fxG,
+        cx + 15,
+        32,
+        21,
+        22,
+        -1.15,
+        1.15,
+        anim.isSuper ? '#fff282' : loadout.weaponGlow || '#ffe58f',
+        PAL.fire.m
+      );
+      // 4-point impact spark stars
+      [[cx + 34, 24], [cx + 35, 38]].forEach(([sx, sy]) => {
+        fxG.set(sx, sy, '#ffffff');
+        fxG.set(sx - 1, sy, '#ffd245');
+        fxG.set(sx + 1, sy, '#ffd245');
+        fxG.set(sx, sy - 1, '#ffd245');
+        fxG.set(sx, sy + 1, '#ffd245');
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     8. HERO PIXEL-ART BUST PORTRAIT (44x44 Combat Header & 132x132 Profile)
+     ------------------------------------------------------------------------ */
+  function drawHeroPortrait(canvasId, state) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+
+    const loadout = resolveLoadout(state);
+    const bgG = new PixelGrid(65, 105);
+    const heroG = new PixelGrid(65, 105);
+    const fxG = new PixelGrid(65, 105);
+
+    drawGothicAlcoveBg(bgG, loadout, 0);
+    drawPaperDollHero(heroG, fxG, loadout, 0, 'idle');
+    heroG.applyOutline('#0a080c');
+
+    if (w < 66) {
+      const tight = { x: 21, y: 14, w: 22, h: 22 };
+      const sc2 = Math.max(1, Math.floor(Math.min(w / tight.w, h / tight.h)));
+      const ox = Math.floor((w - tight.w * sc2) / 2);
+      const oy = Math.floor((h - tight.h * sc2) / 2);
+      ctx.fillStyle = '#0e0a09';
+      ctx.fillRect(0, 0, w, h);
+      bgG.flushToCanvas(ctx, ox, oy, sc2, tight);
+      heroG.flushToCanvas(ctx, ox, oy, sc2, tight);
+      fxG.flushToCanvas(ctx, ox, oy, sc2, tight);
+    } else {
+      const crop = { x: 16, y: 11, w: 33, h: 33 };
+      const scale = Math.max(1, Math.floor(Math.min(w / crop.w, h / crop.h)));
+      const ox = Math.floor((w - crop.w * scale) / 2);
+      const oy = Math.floor((h - crop.h * scale) / 2);
+      ctx.fillStyle = '#0e0a09';
+      ctx.fillRect(0, 0, w, h);
+      bgG.flushToCanvas(ctx, ox, oy, scale, crop);
+      heroG.flushToCanvas(ctx, ox, oy, scale, crop);
+      fxG.flushToCanvas(ctx, ox, oy, scale, crop);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     9. PIXEL-ART COMBAT COMPANIONS (IGNIFER / MOUNTS & DISCIPLES) + PIXEL VFX
+     ------------------------------------------------------------------------ */
+  function drawCombatMountPixel(ctx, x, y, morok, now) {
+    if (!morok) return;
+    const f = Math.floor((now || performance.now()) / 170) & 3;
+    const id = String(morok.id || morok.name || '').toLowerCase();
+    const isIgnifer = id.includes('ignifer') || id.includes('fuego');
+    const isGrifo = id.includes('grifo') || id.includes('helion');
+    const isPantera = id.includes('pantera') || id.includes('ecos') || id.includes('acechador');
+
+    const g = new PixelGrid(26, 24);
+    const fx = new PixelGrid(26, 24);
+    const dy = f === 1 || f === 2 ? -1 : 0;
+
+    if (isGrifo) {
+      // Armored Golden Imperial Griffin
+      g.shadedEllipse(11, 13 + dy, 6, 4, PAL.bronze);
+      // Animated flapping wings
+      const wingY = f % 2 === 0 ? 5 : 9;
+      g.shadedLimb(10, 11 + dy, 4, wingY, 2, PAL.gold);
+      g.shadedLimb(12, 11 + dy, 8, wingY - 1, 2, PAL.gold);
+      // Eagle head & golden beak
+      g.shadedEllipse(18, 9 + dy, 3.2, 3.0, PAL.steel);
+      g.hline(20, 9 + dy, 3, PAL.gold.h);
+      fx.set(19, 8 + dy, '#fff7ba');
+      // Claws
+      g.vline(8, 17, 5, PAL.bronze.d);
+      g.vline(14, 17, 5, PAL.bronze.d);
+      g.hline(7, 21, 3, PAL.gold.l);
+      g.hline(13, 21, 3, PAL.gold.l);
+    } else if (isPantera) {
+      // Shadow Panther of the Echoes
+      g.shadedEllipse(11, 15 + dy, 6.5, 3.3, PAL.obsidian);
+      g.shadedEllipse(18, 12 + dy, 3.0, 2.8, PAL.obsidian);
+      g.set(17, 9 + dy, PAL.obsidian.l);
+      g.set(19, 9 + dy, PAL.obsidian.l);
+      fx.hline(19, 12 + dy, 2, '#59f299');
+      // Whipping shadow tail
+      g.line(5, 14 + dy, 2, 10 + (f & 1), PAL.emerald.l);
+      g.vline(8, 18, 4, PAL.obsidian.d);
+      g.vline(15, 18, 4, PAL.obsidian.d);
+    } else {
+      // Ignifer (Blazing Flame Steed) or Armored Dawn Warhorse
+      const bodyRamp = isIgnifer ? PAL.obsidian : PAL.steel;
+      const maneRamp = isIgnifer ? PAL.fire : PAL.gold;
+      // Steed torso & barding
+      g.shadedEllipse(11, 13 + dy, 6.5, 3.8, bodyRamp);
+      g.shadedTaper(11, 10 + dy, 7, 5, 5, isIgnifer ? PAL.crimson : PAL.gold, true);
+      // Neck & armored head facing right
+      g.shadedLimb(15, 12 + dy, 18, 7 + dy, 2.2, bodyRamp);
+      g.shadedEllipse(20, 7 + dy, 3.0, 2.2, bodyRamp);
+      // Flowing blazing mane & tail
+      for (let i = 0; i < 4; i++) {
+        fx.set(14 - i, 6 + dy + ((i + f) & 1), maneRamp.h);
+        fx.set(15 - i, 8 + dy, maneRamp.m);
+      }
+      g.line(5, 12 + dy, 2, 15 + (f & 1), maneRamp.l);
+      fx.set(2, 14 + (f & 1), maneRamp.h);
+      // Glowing eyes & prancing hooves
+      fx.set(20, 6 + dy, isIgnifer ? '#fff7ba' : '#61e4ff');
+      const legShift = f & 1;
+      g.vline(7, 16, 5 - legShift, bodyRamp.m);
+      g.vline(10, 16, 4 + legShift, bodyRamp.d);
+      g.vline(14, 16, 4 + legShift, bodyRamp.m);
+      g.vline(16, 16, 5 - legShift, bodyRamp.d);
+      if (isIgnifer) {
+        fx.set(7, 21 - legShift, '#ffba33');
+        fx.set(16, 21 - legShift, '#ffba33');
+      }
+    }
+
+    g.applyOutline('#0a080c');
+    const scale = 2;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    g.flushToCanvas(ctx, Math.round(x - 13 * scale), Math.round(y - 12 * scale), scale);
+    fx.flushToCanvas(ctx, Math.round(x - 13 * scale), Math.round(y - 12 * scale), scale);
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.88)';
+    ctx.fillRect(x - 36, y + 25, 72, 13);
+    ctx.strokeStyle = isIgnifer ? '#ff8c24' : '#d4a843';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 36, y + 25, 72, 13);
+    ctx.font = 'bold 9px Cinzel, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f4d068';
+    ctx.fillText(`${String(morok.name || 'Morok').split(' ')[0]} (${morok.hp})`, x, y + 32);
+    ctx.restore();
+  }
+
+  function drawCombatDisciplePixel(ctx, x, y, icon, now) {
+    const f = Math.floor((now || performance.now()) / 200) & 3;
+    const dy = f === 1 || f === 2 ? -1 : 0;
+    const isMage = String(icon || '').includes('🪄');
+    const isRogue = String(icon || '').includes('🗡');
+    const g = new PixelGrid(20, 24);
+    const fx = new PixelGrid(20, 24);
+
+    const cloak = isMage ? PAL.luminita : isRogue ? PAL.emerald : PAL.crimson;
+    const armor = isMage ? PAL.violet : isRogue ? PAL.obsidian : PAL.steel;
+
+    // Mini cloak + body + hood/helm
+    g.shadedTaper(9, 10 + dy, 6, 9, 11, cloak, false);
+    g.vline(8, 17, 5, PAL.leather.d);
+    g.vline(11, 17, 5, PAL.leather.d);
+    g.shadedTaper(10, 10 + dy, 7, 5, 8, armor, true);
+    g.shadedEllipse(10, 6 + dy, 3.0, 3.2, isMage || isRogue ? cloak : armor);
+    fx.hline(10, 6 + dy, 2, isMage ? '#61e4ff' : isRogue ? '#59f299' : '#ffd245');
+
+    // Mini weapon
+    if (isMage) {
+      g.vline(15, 5 + dy, 15, PAL.wood.m);
+      fx.rect(14, 3 + dy, 3, 3, f % 2 === 0 ? '#ffffff' : '#61e4ff');
+    } else if (isRogue) {
+      g.line(14, 14 + dy, 18, 11 + dy, PAL.emerald.h);
+      g.line(6, 14 + dy, 3, 12 + dy, PAL.emerald.l);
+    } else {
+      g.vline(15, 5 + dy, 10, PAL.steel.h);
+      g.hline(13, 14 + dy, 5, PAL.gold.l);
+    }
+
+    g.applyOutline('#0a080c');
+    const scale = 2;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    g.flushToCanvas(ctx, Math.round(x - 10 * scale), Math.round(y - 12 * scale), scale);
+    fx.flushToCanvas(ctx, Math.round(x - 10 * scale), Math.round(y - 12 * scale), scale);
+    ctx.restore();
+  }
+
+  function drawPixelBattleFx(ctx, targetX, targetY, canvasH, flashEffect) {
+    if (!flashEffect || flashEffect.alpha <= 0.04) return;
+    const a = Math.min(1, flashEffect.alpha);
+    const px = 4;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    if (flashEffect.type === 'super') {
+      // Stepped Retro Pixel Golden Lightning Pillar
+      ctx.fillStyle = `rgba(255, 224, 102, ${a * 0.45})`;
+      ctx.fillRect(Math.round(targetX - 24), 0, 48, canvasH);
+      for (let y = 4; y < canvasH - 8; y += px * 2) {
+        const zig = ((y / (px * 2)) & 1) ? -px * 2 : px * 2;
+        ctx.fillStyle = `rgba(255, 252, 210, ${a})`;
+        ctx.fillRect(Math.round(targetX + zig - px), y, px * 3, px * 2);
+      }
+    } else if (flashEffect.type === 'spell') {
+      // Pixelated Expanding Sapphire Rune Ring
+      const r = Math.round((1.1 - a) * 56 + 16);
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? `rgba(220, 252, 255, ${a})` : `rgba(74, 192, 240, ${a})`;
+        ctx.fillRect(Math.round(targetX + Math.cos(ang) * r), Math.round(targetY + Math.sin(ang) * r), px, px);
+      }
+    }
+
+    // Crisp Pixel Diagonal Slash Cross + Impact Sparks
+    const mainCol =
+      flashEffect.type === 'super'
+        ? `rgba(255, 242, 150, ${a})`
+        : flashEffect.type === 'spell'
+        ? `rgba(110, 232, 255, ${a})`
+        : `rgba(255, 110, 88, ${a})`;
+    for (let i = -8; i <= 8; i++) {
+      ctx.fillStyle = Math.abs(i) < 3 ? `rgba(255, 255, 255, ${a})` : mainCol;
+      ctx.fillRect(Math.round(targetX + i * px), Math.round(targetY + i * px), px, px);
+      ctx.fillRect(Math.round(targetX - i * px), Math.round(targetY + i * px), px, px);
+    }
+    ctx.restore();
+  }
+
+  const API = {
+    PAL,
+    APPEARANCE_OPTIONS,
+    PixelGrid,
+    resolveLoadout,
+    drawHeroAvatar,
+    drawCombatHero,
+    drawCombatMountPixel,
+    drawCombatDisciplePixel,
+    drawPixelBattleFx,
+    drawHeroPortrait,
+    startPaperDollLoop,
+    stopPaperDollLoop,
+    setPaperDollPose,
+    getPaperDollPose,
+    triggerEquipFlash
   };
+
+  window.GDL_HERO_PIXEL = API;
+  return API;
 })();

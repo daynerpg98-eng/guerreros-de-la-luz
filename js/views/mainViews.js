@@ -680,22 +680,22 @@ window.GDL_MAIN_VIEWS = (function () {
               <div class="asteria-bar-track skeuo-beveled-track"><div class="asteria-bar-fill valor" style="width:${furyPct}%"></div></div>
             </div>
 
-            <!-- 12-Slot Knight Paperdoll around Painted Avatar -->
+            <!-- 12-Slot Knight Paperdoll around Procedural HD Pixel-Art Avatar -->
             <div class="ragdoll-grid-stage combat-mini-paperdoll">
               <div class="ragdoll-col">${combatLeftSlotsHtml}</div>
               <div class="avatar-canvas-frame skeuo-cathedral-arch-frame combat-avatar-frame">
-                <canvas id="gdl-combat-knight-canvas" width="124" height="184"></canvas>
+                <canvas id="gdl-combat-knight-canvas" class="pixel-art-canvas" width="124" height="184"></canvas>
               </div>
               <div class="ragdoll-col">${combatRightSlotsHtml}</div>
             </div>
           </aside>
 
-          <!-- CENTER ARENA FRAMED IN FORGED BRONZE WITH MONUMENTAL BOSS BAR & VISIBLE HERO/CREATURE PORTRAITS -->
+          <!-- CENTER ARENA FRAMED IN FORGED BRONZE WITH MONUMENTAL BOSS BAR & PROCEDURAL HERO / CREATURE PORTRAITS -->
           <div class="dwar-combat-center-arena">
-            <!-- Monumental Boss / Enemy Health Bar with Painted Hero & Creature Medallions -->
+            <!-- Monumental Boss / Enemy Health Bar with Procedural Pixel-Art Hero & Creature Medallions -->
             <div class="combat-vitals-header skeuo-monumental-boss-bar" data-testid="monumental-boss-bar">
               <div class="combatant-vital-box hero-side combatant-with-portrait">
-                <img src="${heroPortraitSrc}" alt="${h.name}" class="combat-header-portrait hero-portrait" />
+                <canvas id="gdl-combat-header-hero-portrait" class="combat-header-portrait hero-portrait pixel-art-canvas" width="44" height="44" aria-label="${h.name}"></canvas>
                 <div class="combatant-bars-col">
                   <div class="cv-top">
                     <span class="cv-name">⚜️ ${h.name}</span>
@@ -862,9 +862,14 @@ window.GDL_MAIN_VIEWS = (function () {
       </div>
     `;
 
-    // Render both the main 60fps battle canvas and the knight paperdoll avatar in combat
-    if (window.GDL_AVATAR && window.GDL_AVATAR.drawHeroAvatar) {
-      window.GDL_AVATAR.drawHeroAvatar('gdl-combat-knight-canvas', state);
+    // Render main 60fps battle canvas, combat knight pixel paperdoll, and header pixel bust portrait
+    if (window.GDL_AVATAR) {
+      if (window.GDL_AVATAR.drawHeroAvatar) {
+        window.GDL_AVATAR.drawHeroAvatar('gdl-combat-knight-canvas', state, { compact: true });
+      }
+      if (window.GDL_AVATAR.drawHeroPortrait) {
+        window.GDL_AVATAR.drawHeroPortrait('gdl-combat-header-hero-portrait', state);
+      }
     }
     window.GDL_COMBAT_CANVAS.renderBattleCanvas('gdl-battle-canvas', combatState, loc);
 

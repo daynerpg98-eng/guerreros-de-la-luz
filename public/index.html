@@ -244,18 +244,27 @@
 
               <div class="ragdoll-grid-stage skeuo-cathedral-paperdoll">
                 <div class="ragdoll-col" id="ragdoll-left-slots"></div>
-                <div class="paperdoll-stage avatar-canvas-frame skeuo-cathedral-arch-frame" id="paperdoll-stage" aria-label="Personaje Paper Doll por Capas">
-                  <img id="layer-bg" class="paperdoll-layer" src="assets/personaje/bg_hornacina.svg" alt="Hornacina Gótica" style="z-index: 1; display: block;" />
-                  <img id="layer-cape" class="paperdoll-layer" alt="Capa" style="z-index: 2; display: none;" />
-                  <img id="layer-base" class="paperdoll-layer" src="assets/personaje/base_guerrero.svg" alt="Cuerpo Base del Guerrero" style="z-index: 3; display: block;" />
-                  <img id="layer-boots" class="paperdoll-layer" alt="Botas y Grebas" style="z-index: 4; display: none;" />
-                  <img id="layer-legs" class="paperdoll-layer" alt="Pantalones y Quijotes" style="z-index: 5; display: none;" />
-                  <img id="layer-chest" class="paperdoll-layer" alt="Peto y Coraza" style="z-index: 6; display: none;" />
-                  <img id="layer-shoulders" class="paperdoll-layer" alt="Hombreras y Brazales" style="z-index: 7; display: none;" />
-                  <img id="layer-helmet" class="paperdoll-layer" alt="Casco" style="z-index: 8; display: none;" />
-                  <img id="layer-weapon" class="paperdoll-layer" alt="Arma Principal" style="z-index: 9; display: none;" />
-                  <img id="layer-shield" class="paperdoll-layer" alt="Escudo" style="z-index: 10; display: none;" />
-                  <canvas id="gdl-hero-avatar-canvas" class="paperdoll-legacy-canvas" width="160" height="220" aria-hidden="true"></canvas>
+                <div class="paperdoll-center-wrap">
+                  <div class="paperdoll-stage avatar-canvas-frame skeuo-cathedral-arch-frame" id="paperdoll-stage" aria-label="Personaje Paper Doll Pixel-Art HD por Capas">
+                    <img id="layer-bg" class="paperdoll-layer" src="assets/personaje/bg_hornacina.svg" alt="Hornacina Gótica" style="z-index: 1; display: block;" />
+                    <img id="layer-cape" class="paperdoll-layer" alt="Capa" style="z-index: 2; display: none;" />
+                    <img id="layer-base" class="paperdoll-layer" src="assets/personaje/base_guerrero.svg" alt="Cuerpo Base del Guerrero" style="z-index: 3; display: block;" />
+                    <img id="layer-boots" class="paperdoll-layer" alt="Botas y Grebas" style="z-index: 4; display: none;" />
+                    <img id="layer-legs" class="paperdoll-layer" alt="Pantalones y Quijotes" style="z-index: 5; display: none;" />
+                    <img id="layer-chest" class="paperdoll-layer" alt="Peto y Coraza" style="z-index: 6; display: none;" />
+                    <img id="layer-shoulders" class="paperdoll-layer" alt="Hombreras y Brazales" style="z-index: 7; display: none;" />
+                    <img id="layer-helmet" class="paperdoll-layer" alt="Casco" style="z-index: 8; display: none;" />
+                    <img id="layer-weapon" class="paperdoll-layer" alt="Arma Principal" style="z-index: 9; display: none;" />
+                    <img id="layer-shield" class="paperdoll-layer" alt="Escudo" style="z-index: 10; display: none;" />
+                    <canvas id="gdl-hero-avatar-canvas" class="paperdoll-pixel-canvas pixel-art-canvas" width="260" height="420" title="Haz clic para probar animación de ataque" aria-label="Héroe Pixel-Art Procedural HD"></canvas>
+                  </div>
+                  <div class="paperdoll-pose-bar" id="paperdoll-pose-bar" role="group" aria-label="Animación del Héroe">
+                    <button class="pose-btn active" data-hero-pose="idle" title="Postura de Guardia (4 cuadros)">🛡️ Guardia</button>
+                    <button class="pose-btn" data-hero-pose="attack" title="Secuencia de Embate (4 cuadros)">⚔️ Embate</button>
+                    <button class="pose-btn" data-hero-pose="cast" title="Conjuro Arcano (4 cuadros)">🪄 Conjuro</button>
+                    <button class="pose-btn" data-hero-pose="victory" title="Pose de Victoria (4 cuadros)">🏆 Victoria</button>
+                    <button class="pose-btn pose-eye-btn" id="btn-toggle-hide-helm" title="Mostrar / Ocultar Yelmo visualmente (conserva estadísticas)">👁️</button>
+                  </div>
                 </div>
                 <div class="ragdoll-col" id="ragdoll-right-slots"></div>
               </div>
@@ -263,7 +272,7 @@
               <div class="companions-strip" id="hero-companions-strip"></div>
             </div>
 
-            <!-- CENTER: RUNIC CHAMBER WITH 3D EMERALD ELTIC CUBE & FACTION/STYLE -->
+            <!-- CENTER: RUNIC CHAMBER WITH 3D EMERALD ELTIC CUBE, FACTION/STYLE & PIXEL APPEARANCE -->
             <div class="hero-module-center-col skeuo-runic-cube-chamber">
               <div class="box-header-ornate">
                 <span>🧊 Cámara Rúnica — Cubo Éltico 3D</span>
@@ -283,6 +292,12 @@
                 <span>Faeo</span>
               </div>
               <div class="faction-style-switcher" id="hero-faction-style-bar"></div>
+
+              <div class="box-header-ornate" style="margin-top:10px">
+                <span>🎨 Apariencia del Héroe (Pixel-Art)</span>
+                <span>Personalizar</span>
+              </div>
+              <div class="hero-appearance-panel" id="hero-appearance-panel"></div>
             </div>
 
             <!-- RIGHT: AGED LEATHER PARCHMENT SCROLL WITH CALLIGRAPHY STATS & COIN POUCH -->

@@ -1474,7 +1474,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.ciudadela_luz}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="${h.name}" />
+            <canvas id="gdl-profile-hero-canvas" class="pixel-art-canvas" width="132" height="132" style="width:100%;height:100%;display:block" aria-label="${h.name}"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">${fac.icon} ${fac.name} • ${style.icon} ${style.name} • Rango: ${vInfo.title}</span>
@@ -1532,6 +1532,9 @@ window.GDL_SPECIAL_MODALS = (function () {
     );
 
     if (!body) return;
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawHeroPortrait === 'function') {
+      window.GDL_AVATAR.drawHeroPortrait('gdl-profile-hero-canvas', state);
+    }
     const promoInput = body.querySelector('#input-promocode');
     const promoBtn = body.querySelector('#btn-redeem-promocode');
     const promoMsg = body.querySelector('#promo-result-msg');

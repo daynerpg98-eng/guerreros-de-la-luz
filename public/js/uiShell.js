@@ -475,9 +475,115 @@ window.GDL_UI = (function () {
       });
     }
 
-    // Draw legacy hidden HTML5 Canvas Avatar (preserves T1-F02-5 contract) & 10-Layer Paper Doll
+    // Draw live HD Procedural Pixel-Art Hero Canvas (preserves T1-F02-5) & sync 10-Layer Paper Doll
     window.GDL_AVATAR.drawHeroAvatar('gdl-hero-avatar-canvas', state);
     renderPaperDollLayers(state);
+
+    // Sync & bind interactive Pixel-Art Pose Controls (Guardia / Embate / Conjuro / Victoria + Ocultar Yelmo)
+    const poseBar = document.getElementById('paperdoll-pose-bar');
+    if (poseBar && window.GDL_AVATAR.setPaperDollPose) {
+      const curPose = window.GDL_AVATAR.getPaperDollPose ? window.GDL_AVATAR.getPaperDollPose() : 'idle';
+      poseBar.querySelectorAll('[data-hero-pose]').forEach((btn) => {
+        const p = btn.getAttribute('data-hero-pose');
+        btn.classList.toggle('active', p === curPose);
+        btn.onclick = () => {
+          window.GDL_AVATAR.setPaperDollPose(p);
+          poseBar.querySelectorAll('[data-hero-pose]').forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-hero-pose') === p);
+          });
+        };
+      });
+    }
+    const hideHelmBtn = document.getElementById('btn-toggle-hide-helm');
+    const curApp = (h && h.appearance) || {};
+    if (hideHelmBtn) {
+      hideHelmBtn.classList.toggle('active', Boolean(curApp.hideHelm));
+      hideHelmBtn.onclick = () => {
+        if (actions.setHeroAppearance) {
+          actions.setHeroAppearance('hideHelm', !curApp.hideHelm);
+        }
+      };
+    }
+
+    const heroCanvasEl = document.getElementById('gdl-hero-avatar-canvas');
+    if (heroCanvasEl && window.GDL_AVATAR.setPaperDollPose) {
+      heroCanvasEl.onclick = () => {
+        const order = ['idle', 'attack', 'cast', 'victory'];
+        const cur = window.GDL_AVATAR.getPaperDollPose ? window.GDL_AVATAR.getPaperDollPose() : 'idle';
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        window.GDL_AVATAR.setPaperDollPose(next);
+        if (poseBar) {
+          poseBar.querySelectorAll('[data-hero-pose]').forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-hero-pose') === next);
+          });
+        }
+      };
+    }
+
+    // Render interactive Hero Pixel-Art Appearance Customizer (Skin / Hair / Eyes / Beard-Scar)
+    const appPanel = document.getElementById('hero-appearance-panel');
+    const appOpts = window.GDL_AVATAR && window.GDL_AVATAR.APPEARANCE_OPTIONS;
+    if (appPanel && appOpts) {
+      const activeSkin = curApp.skin || 'claro';
+      const activeHair = curApp.hair || 'castano';
+      const activeEyes = curApp.eyes || (h.faction === 'khair' ? 'oro' : 'zafiro');
+      const activeFacial = curApp.facial || 'none';
+
+      appPanel.innerHTML = `
+        <div class="app-cust-row">
+          <span class="app-cust-label">Piel</span>
+          <div class="app-swatch-group">
+            ${appOpts.skin
+              .map(
+                (o) =>
+                  `<button class="app-swatch-btn ${activeSkin === o.id ? 'active' : ''}" style="background:${o.swatch}" data-app-key="skin" data-app-val="${o.id}" title="${o.label}"></button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="app-cust-row">
+          <span class="app-cust-label">Cabello</span>
+          <div class="app-swatch-group">
+            ${appOpts.hair
+              .map(
+                (o) =>
+                  `<button class="app-swatch-btn ${activeHair === o.id ? 'active' : ''}" style="background:${o.swatch}" data-app-key="hair" data-app-val="${o.id}" title="${o.label}"></button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="app-cust-row">
+          <span class="app-cust-label">Ojos / Visor</span>
+          <div class="app-swatch-group">
+            ${appOpts.eyes
+              .map(
+                (o) =>
+                  `<button class="app-swatch-btn ${activeEyes === o.id ? 'active' : ''}" style="background:${o.swatch}" data-app-key="eyes" data-app-val="${o.id}" title="${o.label}"></button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="app-cust-row">
+          <span class="app-cust-label">Rasgo</span>
+          <div class="app-swatch-group">
+            ${appOpts.facial
+              .map(
+                (o) =>
+                  `<button class="app-pill-btn ${activeFacial === o.id ? 'active' : ''}" data-app-key="facial" data-app-val="${o.id}">${o.label}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+      `;
+
+      appPanel.querySelectorAll('[data-app-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (actions.setHeroAppearance) {
+            actions.setHeroAppearance(btn.getAttribute('data-app-key'), btn.getAttribute('data-app-val'));
+          }
+        });
+      });
+    }
 
     // 12 Equipment Slots (6 Left, 6 Right)
     const leftSlots = [
