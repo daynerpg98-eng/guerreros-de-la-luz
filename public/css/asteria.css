@@ -1448,10 +1448,12 @@ html, body {
   overflow: hidden;
 }
 
-.npc-hd-portrait-frame img {
+.npc-hd-portrait-frame img,
+.npc-hd-portrait-frame canvas {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .npc-hd-dialogue-content {
@@ -2363,10 +2365,20 @@ html, body {
   gap: 6px;
 }
 
+.sw-pixel-avatar {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--gold-aged);
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: block;
+}
+
 .sw-info {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
 }
 
 .sw-name {

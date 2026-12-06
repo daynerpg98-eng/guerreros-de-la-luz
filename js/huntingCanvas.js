@@ -252,14 +252,24 @@ window.GDL_HUNTING_CANVAS = (function () {
         ctx.fill();
         ctx.stroke();
 
-        // Icon
-        ctx.font = ent.isBoss ? '27px serif' : '22px serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(ent.icon, ent.x, ent.y);
+        // Creature Sprite (HD Procedural Pixel-Art) or Resource Icon
+        if (
+          ent.kind === 'creature' &&
+          window.GDL_AVATAR &&
+          typeof window.GDL_AVATAR.drawHuntingCreatureSprite === 'function'
+        ) {
+          window.GDL_AVATAR.drawHuntingCreatureSprite(ctx, ent.x, ent.y, ent, performance.now());
+        } else {
+          ctx.font = ent.isBoss ? '27px serif' : '22px serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ent.icon, ent.x, ent.y);
+        }
 
         // Nameplate
         ctx.font = 'bold 11px Cinzel, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         const label =
           ent.kind === 'creature'
             ? `${ent.name} [Nv.${ent.level}]`

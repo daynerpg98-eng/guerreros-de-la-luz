@@ -1502,20 +1502,23 @@ window.GDL_AVATAR = (function () {
     ctx.imageSmoothingEnabled = false;
     ctx.translate(centerX, centerY);
 
-    // 1. Tactical Runic Pedestal
-    ctx.fillStyle = isKhair ? 'rgba(230, 72, 59, 0.24)' : 'rgba(212, 168, 67, 0.24)';
-    ctx.strokeStyle = stanceColor;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(0, 66, 74, 17, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const skipChrome = Boolean(animInfo.skipChrome);
+    if (!skipChrome) {
+      // 1. Tactical Runic Pedestal
+      ctx.fillStyle = isKhair ? 'rgba(230, 72, 59, 0.24)' : 'rgba(212, 168, 67, 0.24)';
+      ctx.strokeStyle = stanceColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 66, 74, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(244, 208, 104, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(0, 66, 52, 11, 0, 0, Math.PI * 2);
-    ctx.stroke();
+      ctx.strokeStyle = 'rgba(244, 208, 104, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 66, 52, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // 2. Dynamic Martial Battle Stance facing RIGHT!
     const cx = 31 + (isAttacking ? 5 : isHit ? -3 : 0);
@@ -1564,8 +1567,8 @@ window.GDL_AVATAR = (function () {
     }
 
     // --- Shield Held on Back/Flank Side (or Lead Guard) WITHOUT Covering Face! ---
-    const shieldY = defZone === 'head' ? 27 + dy : defZone === 'legs' ? 46 + dy : 36 + dy;
-    const shieldX = cx + 12;
+    const shieldY = defZone === 'head' ? 29 + dy : defZone === 'legs' ? 46 + dy : 36 + dy;
+    const shieldX = defZone === 'head' ? cx + 15 : cx + 12;
 
     // --- 3/4 Angled Torso / Cuirass ---
     const cRamp = loadout.chest ? PAL[loadout.chest.mat] || PAL.iron : PAL.cloth;
@@ -1656,11 +1659,13 @@ window.GDL_AVATAR = (function () {
       heroG.shadedCylinder(shieldX - 3, shieldY - 3, 5, 7, armRamp, true);
     }
     // Subtle Emerald Defend-Zone Indicator Bracket beside guarded body zone
-    const guardZoneY = defZone === 'head' ? 16 + headDy : defZone === 'legs' ? 50 : 34 + dy;
-    const guardCol = idleFrame % 2 === 0 ? '#59f299' : '#26a65b';
-    fxG.vline(cx + 20, guardZoneY - 6, 13, guardCol);
-    fxG.hline(cx + 17, guardZoneY - 7, 4, guardCol);
-    fxG.hline(cx + 17, guardZoneY + 7, 4, guardCol);
+    if (!skipChrome) {
+      const guardZoneY = defZone === 'head' ? 16 + headDy : defZone === 'legs' ? 50 : 34 + dy;
+      const guardCol = idleFrame % 2 === 0 ? '#59f299' : '#26a65b';
+      fxG.vline(cx + 20, guardZoneY - 6, 13, guardCol);
+      fxG.hline(cx + 17, guardZoneY - 7, 4, guardCol);
+      fxG.hline(cx + 17, guardZoneY + 7, 4, guardCol);
+    }
 
     // --- Foreground Weapon Arm & Equipped Weapon (sweeping forward toward enemy!) ---
     heroG.shadedLimb(cx - 7, 29 + dy, isAttacking ? cx + 8 : cx - 4, isAttacking ? 31 + dy : 37 + dy, 2.2, armRamp);
@@ -1709,17 +1714,19 @@ window.GDL_AVATAR = (function () {
     heroG.flushToCanvas(ctx, ox, oy, scale);
     fxG.flushToCanvas(ctx, ox, oy, scale);
 
-    // 3. Nameplate under Hero Pedestal
-    ctx.fillStyle = 'rgba(10, 8, 6, 0.92)';
-    ctx.fillRect(-76, 56, 152, 18);
-    ctx.strokeStyle = stanceColor;
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-76, 56, 152, 18);
-    ctx.fillStyle = '#fff5d6';
-    ctx.font = 'bold 10px Cinzel, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`⚜️ ${loadout.name} [GUARDIA: ${defZone.toUpperCase()}]`, 0, 65);
+    if (!skipChrome) {
+      // 3. Nameplate under Hero Pedestal
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.92)';
+      ctx.fillRect(-76, 56, 152, 18);
+      ctx.strokeStyle = stanceColor;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-76, 56, 152, 18);
+      ctx.fillStyle = '#fff5d6';
+      ctx.font = 'bold 10px Cinzel, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`⚜️ ${loadout.name} [GUARDIA: ${defZone.toUpperCase()}]`, 0, 65);
+    }
 
     ctx.restore();
   }
@@ -2045,15 +2052,1123 @@ window.GDL_AVATAR = (function () {
     ctx.restore();
   }
 
+  /* ------------------------------------------------------------------------
+     10. COMPLETE HD PIXEL-ART BESTIARY (ALL 27 CREATURES & ENDGAME BOSSES)
+     Rendered facing LEFT toward Hero on a 76x72 logical grid (no static JPGs!)
+     ------------------------------------------------------------------------ */
+  function classifyCreaturePixel(en) {
+    const id = String((en && en.id) || '').toLowerCase();
+    if (en && en.isPvp) return { kind: 'pvp_warrior', pal: PAL.obsidian, accent: '#ff5a4a' };
+    if (id.includes('malakor')) return { kind: 'eclipse_emperor', pal: PAL.obsidian, trim: PAL.gold, accent: '#ff3d3d', isBoss: true };
+    if (id.includes('vorathax')) return { kind: 'eclipse_dragon', pal: PAL.obsidian, trim: PAL.fire, accent: '#ff5926', isBoss: true };
+    if (id.includes('krystallos')) return { kind: 'crystal_king', pal: PAL.luminita, trim: PAL.gold, accent: '#70f2ff', isBoss: true };
+    if (id.includes('vaelen')) return { kind: 'archinquisitor', pal: PAL.gold, trim: PAL.solar, accent: '#ffe97a', isBoss: true };
+    if (id.includes('sylvaris')) return { kind: 'archdruid_stag', pal: PAL.emerald, trim: PAL.wood, accent: '#78ffad', isBoss: true };
+    if (id.includes('leviatan')) return { kind: 'astral_leviathan', pal: PAL.luminita, trim: PAL.violet, accent: '#75e8ff', isBoss: true };
+    if (id.includes('maniqui')) return { kind: 'automaton', pal: PAL.bronze, trim: PAL.iron, accent: '#ffba33' };
+    if (id.includes('golem_luminita')) return { kind: 'golem', pal: PAL.luminita, trim: PAL.stone, accent: '#61e4ff' };
+    if (id.includes('serafin_piedra')) return { kind: 'seraph', pal: PAL.stone, trim: PAL.gold, accent: '#fff282' };
+    if (id.includes('centinela_alado')) return { kind: 'seraph', pal: PAL.gold, trim: PAL.steel, accent: '#ffe58f' };
+    if (id.includes('gargola')) return { kind: 'gargoyle', pal: PAL.stone, trim: PAL.obsidian, accent: '#ff4f5e' };
+    if (id.includes('centinela_sombra')) return { kind: 'wraith', pal: PAL.obsidian, trim: PAL.violet, accent: '#c084fc' };
+    if (id.includes('espectro')) return { kind: 'wraith', pal: PAL.emerald, trim: PAL.luminita, accent: '#80ffd4' };
+    if (id.includes('lobo')) return { kind: 'wolf', pal: PAL.iron, trim: PAL.gold, accent: '#ffba33' };
+    if (id.includes('jabal')) return { kind: 'boar', pal: PAL.leather, trim: PAL.iron, accent: '#ff6e4a' };
+    if (id.includes('oso')) return { kind: 'bear', pal: PAL.wood, trim: PAL.emerald, accent: '#61e4ff' };
+    if (id.includes('centauro')) return { kind: 'centaur', pal: PAL.bronze, trim: PAL.gold, accent: '#ffe27a' };
+    if (id.includes('acechador')) return { kind: 'treant', pal: PAL.wood, trim: PAL.emerald, accent: '#6eff9c' };
+    if (id.includes('sirena')) return { kind: 'siren', pal: PAL.luminita, trim: PAL.violet, accent: '#a8f0ff' };
+    if (id.includes('serpiente')) return { kind: 'serpent', pal: PAL.luminita, trim: PAL.ice, accent: '#c2f8ff' };
+    if (id.includes('elemental')) return { kind: 'frost_elem', pal: PAL.ice, trim: PAL.luminita, accent: '#ffffff' };
+    if (id.includes('escorpion')) return { kind: 'scorpion', pal: PAL.violet, trim: PAL.luminita, accent: '#68eeff' };
+    if (id.includes('devorador')) return { kind: 'aberration', pal: PAL.violet, trim: PAL.obsidian, accent: '#ff52c8' };
+    if (id.includes('mirmidon')) return { kind: 'knight', pal: PAL.obsidian, trim: PAL.fire, accent: '#ff6a33' };
+    if (id.includes('caballero_ceniza')) return { kind: 'knight', pal: PAL.crimson, trim: PAL.obsidian, accent: '#ff4d4d' };
+    if (id.includes('inquisidor')) return { kind: 'archinquisitor', pal: PAL.violet, trim: PAL.gold, accent: '#ffd647' };
+    if (id.includes('saqueador')) return { kind: 'knight', pal: PAL.leather, trim: PAL.crimson, accent: '#ff8a47' };
+    if (id.includes('recluta')) return { kind: 'knight', pal: PAL.iron, trim: PAL.gold, accent: '#61e4ff' };
+    return { kind: 'wolf', pal: PAL.iron, trim: PAL.crimson, accent: '#ff6a4a' };
+  }
+
+  function renderCreatureToGrid(g, fx, en, f, attacking) {
+    const spec = classifyCreaturePixel(en);
+    const kind = spec.kind;
+    const p = spec.pal || PAL.iron;
+    const tr = spec.trim || PAL.gold;
+    const acc = spec.accent || '#ff4f5e';
+    const cx = 38 + (attacking ? -5 : 0);
+    const dy = f === 1 || f === 2 ? -1 : 0;
+    const floatDy = Math.round(Math.sin(f * (Math.PI / 2)) * 2);
+
+    // Ground shadow
+    g.ellipse(cx, 63, spec.isBoss ? 20 : 15, 2.8, 'rgba(6,4,4,0.65)');
+
+    if (kind === 'eclipse_dragon') {
+      // VORATHAX: Coiled Ferocious Magma-Winged Eclipse Dragon facing LEFT!
+      const wingUp = f === 0 || f === 3 ? -6 : 4;
+      // Back & Front Sculpted Bat-Ribbed Dragon Wings with Molten Membrane
+      const wTopX = cx + 21, wTopY = 10 + wingUp;
+      const wTipX = cx + 33, wTipY = 23 + wingUp;
+      for (let t = 0; t <= 16; t++) {
+        const u = t / 16;
+        const bx = Math.round(cx + 3 + u * 16);
+        const by = Math.round(32 + dy + u * 5);
+        const ex = Math.round(wTopX + (wTipX - wTopX) * u);
+        const ey = Math.round(wTopY + (wTipY - wTopY) * u);
+        g.line(bx, by, ex, ey, t % 4 === 0 ? PAL.fire.h : t % 2 === 0 ? PAL.fire.m : PAL.crimson.d);
+      }
+      g.shadedLimb(cx + 3, 29 + dy, wTopX, wTopY, 2.8, PAL.obsidian);
+      g.shadedLimb(wTopX, wTopY, wTipX, wTipY, 2.0, PAL.obsidian);
+      g.line(wTopX, wTopY, cx + 19, 34 + dy, PAL.obsidian.l);
+      // Far wing arching behind neck
+      for (let t = 0; t <= 10; t++) {
+        const u = t / 10;
+        g.line(cx - 4 - Math.round(u * 4), 26 + dy, cx - 15 - Math.round(u * 8), 11 + wingUp + Math.round(u * 8), t % 3 === 0 ? PAL.fire.m : PAL.crimson.d);
+      }
+      g.shadedLimb(cx - 3, 26 + dy, cx - 16, 10 + wingUp, 2.4, PAL.obsidian);
+
+      // Coiled Spiked Tail sweeping right & curving up
+      g.shadedLimb(cx + 11, 47, cx + 25, 53, 3.4, PAL.obsidian);
+      g.shadedLimb(cx + 25, 53, cx + 32, 41 + (f & 1), 2.2, PAL.obsidian);
+      g.line(cx + 16, 48, cx + 18, 44, PAL.fire.l);
+      g.line(cx + 22, 50, cx + 24, 46, PAL.fire.l);
+      fx.rect(cx + 31, 38, 3, 3, '#ffba33');
+
+      // Sculpted Dragon Haunches, Bowed Reptilian Belly & Taloned Claws
+      g.shadedEllipse(cx + 7, 45 + dy, 9.5, 8.5, PAL.obsidian);
+      g.shadedEllipse(cx - 2, 37 + dy, 10.5, 9.5, PAL.obsidian);
+      g.shadedEllipse(cx - 4, 39 + dy, 6.0, 6.5, PAL.fire); // glowing magma chest scales
+      g.hline(cx - 8, 36 + dy, 8, PAL.obsidian.d);
+      g.hline(cx - 8, 40 + dy, 8, PAL.obsidian.d);
+      g.shadedLimb(cx - 7, 45, cx - 13, 55, 3.2, PAL.obsidian);
+      g.shadedLimb(cx - 13, 55, cx - 16, 61, 2.4, PAL.obsidian);
+      g.shadedLimb(cx + 8, 48, cx + 12, 60, 3.2, PAL.obsidian);
+      g.hline(cx - 19, 61, 5, PAL.fire.l); // front talons
+      g.hline(cx + 9, 61, 5, PAL.fire.l);  // rear talons
+
+      // S-Curved Scaled Neck + Fierce Open-Jawed Horned Dragon Skull facing LEFT
+      g.shadedLimb(cx - 5, 31 + dy, cx - 12, 20 + dy, 4.4, PAL.obsidian);
+      g.shadedLimb(cx - 12, 20 + dy, cx - 18, 16 + dy, 4.2, PAL.obsidian);
+      g.shadedEllipse(cx - 19, 15 + dy, 6.5, 5.2, PAL.obsidian);
+      // Upper snout & lower roaring jaw with white fangs
+      g.shadedTaper(cx - 26, 13 + dy, 9, 7, 4, PAL.obsidian, true);
+      g.shadedLimb(cx - 21, 18 + dy, cx - 28, 21 + dy, 1.8, PAL.obsidian);
+      g.set(cx - 28, 17 + dy, '#fff7e0');
+      g.set(cx - 25, 17 + dy, '#fff7e0');
+      g.set(cx - 26, 19 + dy, '#fff7e0');
+      // Swept Twin Dragon Horns & Neck Spikes
+      g.shadedLimb(cx - 15, 11 + dy, cx - 5, 4 + dy, 1.6, PAL.obsidian);
+      g.line(cx - 16, 11 + dy, cx - 8, 3 + dy, PAL.fire.l);
+      g.line(cx - 10, 17 + dy, cx - 5, 14 + dy, PAL.fire.m);
+      fx.hline(cx - 22, 14 + dy, 3, '#ff4033');
+      fx.set(cx - 21, 14 + dy, '#fff7ba');
+      // Roaring Magma Embers from Open Jaws
+      for (let k = 0; k < (attacking ? 8 : 4); k++) {
+        fx.set(cx - 30 - k * 2, 18 + dy + ((k + f) % 3) - 1, k < 2 ? '#fff7ba' : '#ff6618');
+      }
+      return;
+    }
+
+    if (kind === 'eclipse_emperor') {
+      // MALAKOR: Supreme Eclipse Emperor with Floating Solar Eclipse Ring behind Horned Crown!
+      for (let a = 0; a < 28; a++) {
+        const ang = (a / 28) * Math.PI * 2;
+        fx.set(Math.round(cx + Math.cos(ang) * 14), Math.round(18 + dy + Math.sin(ang) * 14), a % 3 === 0 ? '#fff29c' : '#ff3b2e');
+      }
+      g.ellipse(cx, 18 + dy, 11, 11, '#090508');
+      // Monumental Tattered Imperial Cape billowing RIGHT
+      for (let i = 0; i < 38; i++) {
+        const w = 10 + Math.floor(i * 0.35);
+        const sway = Math.round(Math.sin(i * 0.25 + f * 1.4) * 2);
+        g.hline(cx - 2, 24 + i, w + sway, i > 35 ? PAL.gold.l : (i & 1 ? PAL.crimson.d : PAL.obsidian.d));
+      }
+      // Armored Colossus Legs & Imperial Plate
+      g.shadedLimb(cx - 7, 45, cx - 10, 61, 3.4, PAL.obsidian);
+      g.shadedLimb(cx + 7, 45, cx + 10, 61, 3.4, PAL.obsidian);
+      g.shadedTaper(cx, 24 + dy, 22, 15, 22, PAL.obsidian, true);
+      g.line(cx - 8, 26 + dy, cx, 35 + dy, PAL.gold.l);
+      g.line(cx + 8, 26 + dy, cx, 35 + dy, PAL.gold.l);
+      fx.rect(cx - 1, 31 + dy, 3, 4, '#ff3d3d');
+      // Massive Spiked Imperial Pauldrons & Armored Gauntlet Arms
+      g.shadedEllipse(cx - 13, 27 + dy, 6, 4.5, PAL.obsidian);
+      g.shadedEllipse(cx + 13, 27 + dy, 6, 4.5, PAL.obsidian);
+      g.line(cx - 15, 23 + dy, cx - 22, 17 + dy, PAL.gold.h);
+      g.line(cx + 15, 23 + dy, cx + 22, 17 + dy, PAL.gold.h);
+      g.shadedLimb(cx - 13, 30 + dy, cx - 14, 38 + dy, 2.5, PAL.obsidian);
+      g.shadedLimb(cx + 13, 30 + dy, cx + 16, 40 + dy, 2.5, PAL.obsidian);
+      // Horned Sovereign Helm & Blazing Crimson Visor
+      g.shadedEllipse(cx, 16 + dy, 6.2, 6.8, PAL.obsidian);
+      g.hline(cx - 6, 12 + dy, 13, PAL.gold.h);
+      g.vline(cx - 4, 7 + dy, 5, PAL.gold.h);
+      g.vline(cx, 5 + dy, 7, PAL.gold.h);
+      g.vline(cx + 4, 7 + dy, 5, PAL.gold.h);
+      fx.hline(cx - 5, 16 + dy, 4, '#ff3d3d');
+      fx.set(cx - 3, 16 + dy, '#ffffff');
+      // Monumental Eclipse Greatsword held firmly in left gauntlet aimed LEFT!
+      const swY = attacking ? 34 : 28 + dy;
+      g.line(cx - 13, swY + 8, cx - 34, swY - (attacking ? 2 : 16), PAL.obsidian.l);
+      g.line(cx - 13, swY + 7, cx - 34, swY - (attacking ? 3 : 17), '#ff4f42');
+      g.line(cx - 13, swY + 6, cx - 33, swY - (attacking ? 4 : 18), '#fff29c');
+      g.rect(cx - 16, swY + 5, 6, 4, PAL.gold.h);
+      return;
+    }
+
+    if (kind === 'crystal_king' || kind === 'golem' || kind === 'automaton') {
+      // Faceted Hulking Crystal Sovereign / Luminita Golem / Runic Automaton (Sharp V-Taper + Articulated Fists!)
+      const big = kind === 'crystal_king';
+      // Heavy pillar legs with angled armored greaves
+      g.shadedLimb(cx - 8, 44, cx - 11, 53, 4.0, p);
+      g.shadedLimb(cx - 11, 53, cx - 10, 61, 4.2, p);
+      g.shadedLimb(cx + 8, 44, cx + 11, 53, 4.0, p);
+      g.shadedLimb(cx + 11, 53, cx + 10, 61, 4.2, p);
+      // Angular V-taper crystal chest & core harness
+      g.shadedTaper(cx, 22 + dy, big ? 28 : 24, 13, 23, p, true);
+      g.line(cx - 11, 24 + dy, cx, 36 + dy, tr.h);
+      g.line(cx + 11, 24 + dy, cx, 36 + dy, tr.h);
+      // Jagged angular crystal pauldrons
+      g.shadedTaper(cx - 15, 21 + dy, 6, 13, 9, tr, true);
+      g.shadedTaper(cx + 15, 21 + dy, 6, 13, 9, tr, true);
+      g.line(cx - 16, 20 + dy, cx - 22, 13 + dy, p.h);
+      g.line(cx + 16, 20 + dy, cx + 22, 13 + dy, p.h);
+      // Bent articulated crushing arms & heavy blocky knuckle-fists
+      const punchX = attacking ? cx - 28 : cx - 20;
+      const punchY = attacking ? 35 + dy : 47 + dy;
+      g.shadedLimb(cx - 16, 29 + dy, cx - 22, 38 + dy, 3.6, p);
+      g.shadedLimb(cx - 22, 38 + dy, punchX, punchY, 3.8, p);
+      g.shadedTaper(punchX, punchY - 2, 9, 8, 7, tr, true); // heavy left fist!
+      g.shadedLimb(cx + 16, 29 + dy, cx + 22, 39 + dy, 3.6, p);
+      g.shadedLimb(cx + 22, 39 + dy, cx + 19, 49 + dy, 3.8, p);
+      g.shadedTaper(cx + 19, 47 + dy, 8, 7, 7, tr, true); // heavy right fist!
+      // Faceted Angular Crystal Head & Crown Spires
+      g.shadedTaper(cx - 1, 11 + dy, 9, 12, 6, p, true);
+      g.shadedTaper(cx - 1, 17 + dy, 12, 8, 5, p, false);
+      if (big) {
+        g.shadedTaper(cx - 5, 5 + dy, 1, 4, 7, PAL.luminita, true);
+        g.shadedTaper(cx, 2 + dy, 1, 5, 10, PAL.luminita, true);
+        g.shadedTaper(cx + 5, 5 + dy, 1, 4, 7, PAL.luminita, true);
+        fx.shadedTaper(cx - 24, 15 + floatDy, 1, 4, 7, PAL.luminita, true);
+        fx.shadedTaper(cx + 24, 17 - floatDy, 1, 4, 7, PAL.luminita, true);
+      }
+      // Glowing Crystal Heart Core & Visor
+      fx.hline(cx - 5, 15 + dy, 6, acc);
+      fx.rect(cx - 3, 29 + dy, 6, 6, acc);
+      fx.rect(cx - 1, 31 + dy, 2, 2, '#ffffff');
+      return;
+    }
+
+    if (kind === 'seraph' || kind === 'gargoyle') {
+      // Sculpted Curved Arch-Winged Stone Seraph / Bat-Winged Gargoyle with Arms & Weapon!
+      const wingY = f % 2 === 0 ? -5 : 3;
+      const isGarg = kind === 'gargoyle';
+      const wRamp = isGarg ? PAL.obsidian : PAL.gold;
+
+      if (isGarg) {
+        // Curved Webbed Bat Wings (arching high then hooking down)
+        for (let t = 0; t <= 14; t++) {
+          const u = t / 14;
+          const xR = Math.round(cx + 8 + u * 21);
+          const yTopR = Math.round(24 + floatDy - Math.sin(u * Math.PI) * 14 + wingY * u);
+          const yBotR = Math.round(35 + floatDy + u * 5);
+          g.line(xR, yTopR, xR - 2, yBotR, t % 4 === 0 ? PAL.crimson.d : PAL.obsidian.m);
+          const xL = Math.round(cx - 8 - u * 16);
+          const yTopL = Math.round(24 + floatDy - Math.sin(u * Math.PI) * 12 + wingY * u);
+          g.line(xL, yTopL, xL + 2, yBotR - 2, t % 4 === 0 ? PAL.crimson.d : PAL.obsidian.d);
+        }
+        g.shadedLimb(cx + 5, 26 + floatDy, cx + 19, 10 + wingY + floatDy, 2.4, PAL.stone);
+        g.shadedLimb(cx + 19, 10 + wingY + floatDy, cx + 29, 25 + wingY + floatDy, 2.0, PAL.stone);
+        g.shadedLimb(cx - 5, 26 + floatDy, cx - 17, 12 + wingY + floatDy, 2.2, PAL.stone);
+      } else {
+        // Layered Sweeping Feathered Angelic Wings (curved outer arch + tiered plumes!)
+        for (let tier = 0; tier < 3; tier++) {
+          const span = 24 - tier * 4;
+          for (let t = 0; t <= span; t++) {
+            const u = t / span;
+            const arcY = Math.round(-Math.sin(u * Math.PI * 0.85) * (14 - tier * 2) + tier * 5 + wingY * u);
+            g.shadedEllipse(cx + 5 + t, 26 + floatDy + arcY, 2.2, 2.5, wRamp);
+            if (t < span - 4) {
+              g.shadedEllipse(cx - 5 - t, 26 + floatDy + arcY, 2.0, 2.2, wRamp);
+            }
+          }
+        }
+      }
+
+      // Armored Sculpted Torso, Skirt/Greaves & Legs
+      g.shadedLimb(cx - 6, 44 + floatDy, cx - 8, 59 + floatDy, 2.8, p);
+      g.shadedLimb(cx + 5, 44 + floatDy, cx + 7, 59 + floatDy, 2.8, p);
+      g.shadedTaper(cx, 23 + floatDy, 18, 12, 21, p, true);
+      g.shadedEllipse(cx - 10, 26 + floatDy, 4.5, 3.8, tr);
+      g.shadedEllipse(cx + 10, 26 + floatDy, 4.5, 3.8, tr);
+      // Sculpted Arms (gripping sword or curved gargoyle claws!)
+      g.shadedLimb(cx - 10, 29 + floatDy, cx - (attacking ? 20 : 15), 37 + floatDy, 2.4, p);
+      g.shadedLimb(cx + 10, 29 + floatDy, cx + 14, 39 + floatDy, 2.4, p);
+      // Head, Horns or Radiant Halo & Sword
+      g.shadedEllipse(cx - 1, 16 + floatDy, 5.5, 5.8, p);
+      if (isGarg) {
+        g.shadedLimb(cx - 4, 11 + floatDy, cx - 10, 4 + floatDy, 1.5, PAL.stone);
+        g.shadedLimb(cx + 3, 11 + floatDy, cx + 8, 5 + floatDy, 1.5, PAL.stone);
+        // Razor stone claws on front hand
+        g.line(cx - 16, 37 + floatDy, cx - 22, 35 + floatDy, PAL.stone.h);
+        g.line(cx - 16, 38 + floatDy, cx - 22, 40 + floatDy, PAL.stone.h);
+      } else {
+        // Radiant Golden Halo Ring & Celestial Greatsword held in Left Hand!
+        fx.ellipse(cx - 1, 8 + floatDy, 7.5, 2.2, '#fff29c');
+        g.line(cx - 15, 37 + floatDy, cx - 31, 15 + floatDy, PAL.gold.h);
+        g.line(cx - 14, 37 + floatDy, cx - 30, 15 + floatDy, '#ffffff');
+        g.rect(cx - 18, 34 + floatDy, 6, 3, PAL.gold.m);
+      }
+      fx.hline(cx - 5, 16 + floatDy, 4, acc);
+      return;
+    }
+
+    if (kind === 'wolf' || kind === 'boar' || kind === 'bear') {
+      const isBear = kind === 'bear';
+      const isBoar = kind === 'boar';
+      if (isBear) {
+        g.shadedLimb(cx - 8, 45, cx - 10, 61, 3.8, p);
+        g.shadedLimb(cx + 8, 45, cx + 10, 61, 3.8, p);
+        g.shadedEllipse(cx, 35 + dy, 14, 14, p);
+        g.shadedEllipse(cx - 5, 18 + dy, 7.5, 6.5, p);
+        g.shadedEllipse(cx - 12, 20 + dy, 3.8, 2.6, PAL.leather);
+        g.shadedLimb(cx - 11, 30 + dy, cx - (attacking ? 25 : 19), 39 + dy, 3.4, p);
+        g.shadedLimb(cx + 11, 30 + dy, cx + 17, 42 + dy, 3.2, p);
+        fx.vline(cx - 4, 29 + dy, 9, acc);
+        fx.hline(cx - 8, 34 + dy, 8, acc);
+        fx.set(cx - 9, 17 + dy, acc);
+      } else {
+        // Dynamic Lunging Dire Warg or Iron-Tusked War Boar facing LEFT!
+        g.shadedEllipse(cx + 3, 41 + dy, 15, 8.2, p);
+        g.shadedEllipse(cx - 6, 37 + dy, 8.5, 8.0, tr); // rich golden mane / steel barding
+        const stride = f & 1 ? 3 : -2;
+        g.shadedLimb(cx - 10, 44, cx - 17 - stride, 60, 2.5, p);
+        g.shadedLimb(cx - 4, 46, cx - 8 + stride, 60, 2.2, p);
+        g.shadedLimb(cx + 9, 44, cx + 13 + stride, 60, 2.5, p);
+        g.shadedLimb(cx + 14, 45, cx + 19 - stride, 60, 2.2, p);
+        // Snarling Wolf/Boar Head facing LEFT
+        g.shadedEllipse(cx - 15, 33 + dy, 7.2, 5.8, p);
+        g.shadedTaper(cx - 24, 32 + dy, 8, 6, 5, p, true);
+        if (isBoar) {
+          g.shadedLimb(cx - 23, 37 + dy, cx - 29, 28 + dy, 1.5, PAL.steel);
+          g.line(cx - 23, 36 + dy, cx - 29, 27 + dy, '#fff7e0');
+        } else {
+          g.shadedTaper(cx - 14, 23 + dy, 1, 5, 6, p, true);
+          g.shadedTaper(cx - 9, 24 + dy, 1, 4, 5, p, true);
+          g.shadedLimb(cx + 16, 39 + dy, cx + 28, 32 + dy + (f & 1), 3.0, p);
+          g.hline(cx - 26, 37 + dy, 5, '#fff7e0'); // bared fangs
+        }
+        fx.hline(cx - 19, 32 + dy, 3, acc);
+      }
+      return;
+    }
+
+    if (kind === 'archdruid_stag' || kind === 'treant') {
+      // SYLVARIS FALLEN ARCHDRUID: Flaring Leafy Moss Robes, Bark Mantle, Armed with Oak Staff!
+      const isBoss = kind === 'archdruid_stag';
+      // Flowing wide-hemmed emerald druid robes flaring to the stone floor
+      g.shadedTaper(cx, 25 + dy, 16, 26, 35, isBoss ? PAL.emerald : PAL.wood, true);
+      g.shadedTaper(cx, 30 + dy, 6, 12, 29, PAL.wood, false); // central bark stole
+      g.hline(cx - 12, 58 + dy, 25, PAL.gold.l);
+      // Broad Gnarled Leafy Shoulders & Bark Mantle
+      g.shadedEllipse(cx - 11, 27 + dy, 6.2, 4.8, PAL.wood);
+      g.shadedEllipse(cx + 11, 27 + dy, 6.2, 4.8, PAL.wood);
+      g.shadedEllipse(cx - 12, 25 + dy, 4.5, 3.0, PAL.emerald);
+      g.shadedEllipse(cx + 12, 25 + dy, 4.5, 3.0, PAL.emerald);
+      // Sculpted Arms: Left arm gripping Monolith Oak Staff, Right arm weaving Nature Magic!
+      g.shadedLimb(cx - 11, 29 + dy, cx - 19, 36 + dy, 2.5, PAL.emerald);
+      g.shadedLimb(cx + 11, 29 + dy, cx + 18, 22 + dy + floatDy, 2.5, PAL.emerald);
+      fx.ellipse(cx + 19, 19 + dy + floatDy, 3.2, 3.2, acc);
+      // Horned Wooden Druid Mask & Majestic Branching Stag Antlers
+      g.shadedEllipse(cx - 1, 17 + dy, 6.0, 6.5, PAL.wood);
+      g.shadedEllipse(cx - 1, 14 + dy, 6.5, 3.5, PAL.emerald); // leafy cowl
+      if (isBoss) {
+        g.shadedLimb(cx - 4, 11 + dy, cx - 16, 3 + dy, 1.5, PAL.wood);
+        g.line(cx - 10, 7 + dy, cx - 12, 1 + dy, PAL.wood.h);
+        g.shadedLimb(cx + 3, 11 + dy, cx + 16, 3 + dy, 1.5, PAL.wood);
+        g.line(cx + 10, 7 + dy, cx + 12, 1 + dy, PAL.wood.h);
+        // Twisted Monolith Staff firmly gripped by left hand!
+        g.shadedLimb(cx - 19, 13 + dy, cx - 18, 60, 1.6, PAL.wood);
+        g.shadedEllipse(cx - 19, 12 + dy, 4.2, 4.2, PAL.emerald);
+        fx.ellipse(cx - 19, 12 + dy, 2.5, 2.5, acc);
+        fx.set(cx - 19, 12 + dy, '#ffffff');
+      }
+      fx.hline(cx - 5, 17 + dy, 2, acc);
+      fx.hline(cx + 1, 17 + dy, 2, acc);
+      fx.set(cx - 14, 46 + floatDy, acc);
+      fx.set(cx + 14, 40 - floatDy, acc);
+      return;
+    }
+
+    if (kind === 'astral_leviathan' || kind === 'serpent' || kind === 'siren') {
+      // LEVIATÁN ESTELAR: Fierce Horned Sea-Dragon Serpent with Dorsal Crystal Fins & Fanged Jaws!
+      const isBoss = kind === 'astral_leviathan';
+      // S-coiling thick aquatic armored serpent body + shimmering dorsal crest spines
+      for (let i = 0; i < 28; i++) {
+        const bx = cx + 22 - Math.round(i * 1.15);
+        const by = 48 + Math.round(Math.sin(i * 0.34 + f * 0.9) * 8);
+        const rad = isBoss ? 5.6 - i * 0.06 : 4.2 - i * 0.05;
+        g.shadedEllipse(bx, by, rad, rad * 0.92, p);
+        if (i % 4 === 0) {
+          g.line(bx, by - Math.round(rad), bx + 3, by - Math.round(rad) - 5, tr.h);
+        }
+      }
+      // Muscular Arched Serpent Neck rising high & curving forward LEFT
+      g.shadedLimb(cx - 6, 46, cx - 5, 28 + floatDy, isBoss ? 5.8 : 4.4, p);
+      g.shadedLimb(cx - 5, 28 + floatDy, cx - 13, 18 + floatDy, isBoss ? 5.2 : 4.0, p);
+      // Glowing belly plates along throat
+      for (let k = 0; k < 5; k++) {
+        g.hline(cx - 11, 26 + k * 4 + floatDy, 5, PAL.ice.h);
+      }
+      // Fierce Draconic Sea-Serpent Head, Open Fanged Jaws & Swept Astral Fins
+      g.shadedEllipse(cx - 16, 16 + floatDy, isBoss ? 7.8 : 6.0, 5.4, p);
+      g.shadedTaper(cx - 24, 13 + floatDy, 9, 7, 4, p, true); // upper snout
+      g.shadedLimb(cx - 18, 19 + floatDy, cx - 26, 22 + floatDy, 1.8, p); // open lower jaw
+      g.set(cx - 25, 17 + floatDy, '#ffffff');
+      g.set(cx - 22, 17 + floatDy, '#ffffff');
+      // Swept Fin Frills flaring behind head
+      g.shadedLimb(cx - 11, 12 + floatDy, cx + 2, 4 + floatDy, 2.0, tr);
+      g.shadedLimb(cx - 9, 16 + floatDy, cx + 4, 11 + floatDy, 2.0, tr);
+      g.shadedLimb(cx - 8, 21 + floatDy, cx + 3, 20 + floatDy, 1.8, tr);
+      fx.hline(cx - 20, 15 + floatDy, 3, acc);
+      fx.set(cx - 19, 15 + floatDy, '#ffffff');
+      fx.set(cx - 28, 19 + floatDy, acc);
+      fx.set(cx + 8, 42 + floatDy, '#ffffff');
+      return;
+    }
+
+    if (kind === 'scorpion' || kind === 'aberration' || kind === 'frost_elem' || kind === 'wraith') {
+      if (kind === 'scorpion') {
+        // Armored Crystal Chitin Scorpion with Arched Segmented Tail, Pincers & Bent Legs
+        g.shadedEllipse(cx + 2, 46, 14, 7.0, p);
+        g.shadedEllipse(cx - 6, 45, 7, 6.0, p);
+        g.vline(cx - 1, 40, 11, p.d);
+        g.vline(cx + 5, 40, 11, p.d);
+        // Arched segmented crystal tail rising high over back
+        g.shadedLimb(cx + 13, 44, cx + 24, 30 + dy, 3.4, p);
+        g.shadedLimb(cx + 24, 30 + dy, cx + 15, 17 + dy, 3.0, tr);
+        g.shadedLimb(cx + 15, 17 + dy, cx + 4, 15 + dy, 2.4, tr);
+        g.line(cx + 3, 15 + dy, cx - 3, 20 + dy, '#ffffff'); // razor crystal stinger!
+        fx.ellipse(cx + 3, 16 + dy, 2.5, 2.5, acc);
+        // Massive Twin Crystal Claws reaching LEFT
+        g.shadedLimb(cx - 10, 42, cx - 22, 34 + dy, 3.0, tr);
+        g.shadedLimb(cx - 22, 34 + dy, cx - 28, 39 + dy, 2.2, tr);
+        g.shadedLimb(cx - 10, 48, cx - 22, 52 + dy, 2.8, tr);
+        g.shadedLimb(cx - 22, 52 + dy, cx - 28, 47 + dy, 2.2, tr);
+        // 4 Articulated Bent Arachnid Legs
+        for (let l = 0; l < 4; l++) {
+          const lx = cx - 5 + l * 6;
+          g.shadedLimb(lx, 51, lx - 3, 56, 1.3, p);
+          g.shadedLimb(lx - 3, 56, lx - 1, 61, 1.2, p);
+        }
+        fx.hline(cx - 11, 44, 3, acc);
+      } else if (kind === 'aberration') {
+        // Floating Eldritch Mana Devourer with Rune Crown, Glowing Iris & Writhing Tentacles
+        g.shadedEllipse(cx, 27 + floatDy, 13, 11.5, p);
+        for (let t = -3; t <= 3; t++) {
+          const sway = Math.round(Math.sin(f + t * 1.1) * 3);
+          g.shadedLimb(cx + t * 3, 37 + floatDy, cx + t * 4 + sway, 48 + floatDy, 1.8, p);
+          g.shadedLimb(cx + t * 4 + sway, 48 + floatDy, cx + t * 4 - sway, 58 + floatDy, 1.3, p);
+        }
+        // Floating Arcane Crown & Giant Hypnotic Cyclops Eye
+        fx.hline(cx - 9, 13 + floatDy, 19, '#c084fc');
+        g.ellipse(cx - 3, 27 + floatDy, 6.2, 5.5, '#14081c');
+        fx.ellipse(cx - 4, 27 + floatDy, 4.0, 3.8, acc);
+        fx.ellipse(cx - 5, 27 + floatDy, 1.8, 2.8, '#2b0624'); // vertical slit pupil
+        fx.set(cx - 6, 25 + floatDy, '#ffffff');
+      } else if (kind === 'frost_elem') {
+        g.shadedTaper(cx, 15 + floatDy, 4, 20, 17, p, true);
+        g.shadedTaper(cx, 32 + floatDy, 20, 4, 19, p, false);
+        fx.rect(cx - 5, 27 + floatDy, 3, 3, '#ffffff');
+        fx.rect(cx + 1, 27 + floatDy, 3, 3, '#ffffff');
+        fx.shadedTaper(cx - 19, 26 - floatDy, 2, 6, 9, PAL.luminita, true);
+        fx.shadedTaper(cx + 19, 24 + floatDy, 2, 6, 9, PAL.luminita, true);
+      } else {
+        g.shadedTaper(cx, 18 + floatDy, 13, 22, 36, p, true);
+        g.shadedEllipse(cx - 2, 16 + floatDy, 6.2, 6.2, p);
+        g.rect(cx - 7, 14 + floatDy, 6, 5, '#09060d');
+        fx.hline(cx - 6, 16 + floatDy, 2, acc);
+        fx.hline(cx - 2, 16 + floatDy, 2, acc);
+        g.shadedLimb(cx - 8, 28 + floatDy, cx - 15, 34 + floatDy, 2.0, p);
+        g.line(cx - 11, 18 + floatDy, cx - 19, 54 + floatDy, PAL.obsidian.l);
+        g.shadedLimb(cx - 11, 18 + floatDy, cx - 27, 25 + floatDy, 1.8, PAL.steel);
+        fx.line(cx - 12, 19 + floatDy, cx - 27, 26 + floatDy, acc);
+      }
+      return;
+    }
+
+    if (kind === 'centaur') {
+      // KHARGOL CENTAUR LANCER: Muscular Galloping Horse + Hoplite Plumed Helm + Armed Lance & Buckler!
+      const stride = f & 1 ? 3 : -2;
+      // Flowing Dark Horse Tail & Muscular Equine Body + 4 Striding Legs
+      g.shadedLimb(cx + 17, 43, cx + 26, 51 + (f & 1), 2.5, PAL.obsidian);
+      g.shadedEllipse(cx + 6, 44, 14, 7.2, PAL.leather);
+      g.shadedTaper(cx + 5, 39, 16, 14, 7, tr, true); // golden saddle cloth
+      g.shadedLimb(cx - 4, 48, cx - 10 - stride, 61, 2.3, PAL.leather);
+      g.shadedLimb(cx + 1, 49, cx - 2 + stride, 61, 2.1, PAL.leather);
+      g.shadedLimb(cx + 12, 48, cx + 16 + stride, 61, 2.3, PAL.leather);
+      g.shadedLimb(cx + 17, 49, cx + 21 - stride, 61, 2.1, PAL.leather);
+      // Armored Warrior Upper Torso, Pauldrons & Crested Bronze Hoplite Helm
+      g.shadedTaper(cx - 5, 23 + dy, 15, 11, 18, p, true);
+      g.shadedEllipse(cx - 12, 26 + dy, 4.2, 3.6, tr);
+      g.shadedEllipse(cx + 2, 26 + dy, 4.2, 3.6, tr);
+      g.shadedEllipse(cx - 6, 16 + dy, 5.4, 5.8, p);
+      // Crimson Hoplite Crest Plume flowing right!
+      g.shadedEllipse(cx - 4, 9 + dy, 4.5, 2.5, PAL.crimson);
+      g.line(cx, 9 + dy, cx + 7, 14 + dy + (f & 1), PAL.crimson.l);
+      fx.hline(cx - 10, 16 + dy, 3, acc);
+      // Warrior Arms: Left hand bearing Round Bronze Buckler, Right arm couching Cavalry Lance!
+      g.shadedLimb(cx + 2, 29 + dy, cx - 6, 33 + dy, 2.4, p);
+      g.shadedLimb(cx - 11, 29 + dy, cx - 15, 35 + dy, 2.4, p);
+      // Long Cavalry Lance aimed LEFT with fluttering crimson war pennant
+      g.hline(cx - 34, 32 + dy, 40, PAL.gold.h);
+      g.hline(cx - 34, 33 + dy, 40, PAL.bronze.m);
+      g.rect(cx - 27, 34 + dy, 7, 4, PAL.crimson.l);
+      g.shadedEllipse(cx - 12, 34 + dy, 4.5, 5.5, tr); // round bronze shield!
+      return;
+    }
+
+    // ARCHINQUISIDOR VAELEN & ARMORED KNIGHTS / MYRMIDONS facing LEFT
+    const isInq = kind === 'archinquisitor';
+    if (isInq) {
+      // Flaring Cathedral Robes & Crimson Surcoat under Golden Plate!
+      g.shadedTaper(cx, 25 + dy, 17, 25, 35, PAL.crimson, true);
+      g.shadedTaper(cx, 25 + dy, 16, 13, 22, p, true);
+      g.hline(cx - 12, 58 + dy, 25, PAL.gold.h);
+      // Ornate Wide Cathedral Pauldrons & BOTH Armored Arms
+      g.shadedEllipse(cx - 11, 27 + dy, 5.8, 4.6, tr);
+      g.shadedEllipse(cx + 11, 27 + dy, 5.8, 4.6, tr);
+      g.shadedLimb(cx - 11, 30 + dy, cx - 19, 36 + dy, 2.6, p);
+      g.shadedLimb(cx + 11, 30 + dy, cx + 18, 25 + dy, 2.6, p);
+      fx.ellipse(cx + 19, 22 + dy, 3.2, 3.2, acc);
+      // Tall Pointed Inquisitor Mitre-Helm + Radiant Halo Ring behind head
+      for (let a = 0; a < 18; a++) {
+        const ang = (a / 18) * Math.PI * 2;
+        fx.set(Math.round(cx - 1 + Math.cos(ang) * 10), Math.round(14 + dy + Math.sin(ang) * 10), '#fff29c');
+      }
+      g.shadedEllipse(cx - 1, 16 + dy, 5.8, 6.2, p);
+      g.shadedTaper(cx - 1, 6 + dy, 3, 11, 8, tr, true); // tall pointed mitre crown
+      g.hline(cx - 6, 15 + dy, 8, '#1a0a08');
+      fx.hline(cx - 5, 15 + dy, 4, '#ff4d3b');
+      // Radiant Sun-Halberd / Crosier gripped firmly by Left Armored Arm!
+      g.shadedLimb(cx - 19, 11 + dy, cx - 19, 60, 1.6, tr);
+      g.shadedEllipse(cx - 19, 10 + dy, 4.5, 4.5, PAL.solar);
+      fx.rect(cx - 21, 8 + dy, 5, 5, '#ffffff');
+    } else {
+      g.shadedLimb(cx - 6, 44, cx - 9, 61, 2.8, p);
+      g.shadedLimb(cx + 6, 44, cx + 9, 61, 2.8, p);
+      g.shadedTaper(cx, 24 + dy, 18, 14, 21, p, true);
+      g.shadedEllipse(cx - 10, 27 + dy, 5, 4, tr);
+      g.shadedEllipse(cx + 10, 27 + dy, 5, 4, tr);
+      g.shadedLimb(cx - 10, 30 + dy, cx - 14, 38 + dy, 2.4, p);
+      g.shadedLimb(cx + 10, 30 + dy, cx + 14, 39 + dy, 2.4, p);
+      g.shadedEllipse(cx - 1, 16 + dy, 5.8, 6.2, p);
+      g.hline(cx - 6, 14 + dy, 11, tr.l);
+      fx.hline(cx - 6, 16 + dy, 4, acc);
+      // Flaming/Steel Blade held by Left Gauntlet aimed LEFT
+      const swY = attacking ? 35 : 28 + dy;
+      g.line(cx - 13, swY + 8, cx - 31, swY - (attacking ? 1 : 13), p.h);
+      g.line(cx - 13, swY + 7, cx - 31, swY - (attacking ? 2 : 14), acc);
+      g.rect(cx - 16, swY + 6, 5, 4, tr.h);
+    }
+  }
+
+  function buildAiWarriorFakeState(ai) {
+    const fac = (ai && ai.faction) || 'ogriy';
+    const style = (ai && ai.style) || 'titan';
+    const lvl = (ai && ai.level) || 2;
+    const wName = String((ai && ai.weapon) || '').toLowerCase();
+    const weapon = wName.includes('aethel')
+      ? 'aethel_valkyr_mandoble'
+      : wName.includes('rayo')
+      ? 'mandoble_rayo_celeste'
+      : wName.includes('prisma')
+      ? 'espada_prisma_cristal'
+      : wName.includes('hacha')
+      ? 'hacha_runica'
+      : wName.includes('martillo')
+      ? 'martillo_titan'
+      : wName.includes('tridente')
+      ? 'tridente_espejo'
+      : wName.includes('arco')
+      ? 'arco_cazador_lyon'
+      : wName.includes('baston')
+      ? 'baston_monolito'
+      : wName.includes('daga')
+      ? 'daga_sombra_bosque'
+      : wName.includes('lanza')
+      ? 'lanza_alba'
+      : lvl >= 6
+      ? 'carmesi_espada'
+      : 'hierro_espada';
+
+    const seed = String((ai && (ai.id || ai.name)) || 'ai').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const skins = ['claro', 'bronceado', 'moreno', 'palido'];
+    const hairs = ['castano', 'negro', 'dorado', 'platino', 'carmesi'];
+    const eyes = ['zafiro', 'oro', 'rubi', 'esmeralda', 'amatista'];
+    const facials = ['none', 'beard', 'scar'];
+
+    return {
+      hero: {
+        name: (ai && ai.name) || 'Guerrero',
+        faction: fac,
+        combatStyle: style,
+        level: lvl,
+        appearance: {
+          skin: skins[seed % skins.length],
+          hair: hairs[(seed >> 1) % hairs.length],
+          eyes: eyes[(seed >> 2) % eyes.length],
+          facial: facials[seed % facials.length],
+          hideHelm: lvl < 3
+        }
+      },
+      equipment: {
+        helm: lvl >= 7 ? 'corona_soberano_luz' : lvl >= 5 ? 'carmesi_yelmo' : lvl >= 3 ? 'yelmo_paladin' : 'hierro_yelmo',
+        pauldrons: lvl >= 6 ? 'carmesi_hombreras' : 'hierro_hombreras',
+        armor: lvl >= 8 ? 'coraza_imperial_luz' : lvl >= 5 ? 'carmesi_peto' : 'hierro_peto',
+        cuisses: lvl >= 5 ? 'carmesi_quijotes' : 'hierro_quijotes',
+        boots: lvl >= 5 ? 'carmesi_botas' : 'hierro_botas',
+        cloak: style === 'sombra' ? 'capa_explorador' : fac === 'khair' ? 'carmesi_capa' : 'hierro_capa',
+        belt: lvl >= 5 ? 'carmesi_cinturon' : 'hierro_cinturon',
+        weapon,
+        shield: style === 'titan' ? (lvl >= 6 ? 'egida_eterna_helion' : 'carmesi_escudo') : lvl >= 4 ? 'hierro_escudo' : null
+      },
+      mounts: { active: lvl >= 9 ? 'ignifer' : null }
+    };
+  }
+
+  function drawCombatCreaturePixel(ctx, x, y, enemy, combatState, animInfo = {}) {
+    const en = enemy || { id: 'lobo_alba', name: 'Criatura', level: 1 };
+    const now = animInfo.now || performance.now();
+    const lunge = animInfo.lunge || 0;
+    const hitShake = animInfo.hitShake || 0;
+    const isBoss = Boolean(en.isBoss || en.isFinalBoss || en.isElite);
+    const frameBorderColor = isBoss ? '#ff4b3e' : '#d4a843';
+    const f = Math.floor(now / 185) & 3;
+    const isAttacking = lunge < -2.5;
+    const isHit = hitShake > 1.8;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(x, y);
+
+    // 1. Enemy Runic Pedestal
+    ctx.strokeStyle = frameBorderColor;
+    ctx.lineWidth = isBoss ? 3 : 2;
+    ctx.fillStyle = isBoss ? 'rgba(230, 72, 59, 0.28)' : 'rgba(180, 50, 40, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(0, 66, 80, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 2. Render Pixel-Art Creature or PvP AI Warrior facing LEFT (NO static JPG!)
+    if (en.isPvp) {
+      // Mirror our Hero Combat renderer horizontally so PvP AI Warriors wear their exact gear!
+      const aiObj =
+        (window.GDL_ART && window.GDL_ART.AI_WARRIORS && window.GDL_ART.AI_WARRIORS.find((w) => w.id === en.id || w.name === en.name)) ||
+        en;
+      const aiState = buildAiWarriorFakeState(aiObj);
+      ctx.save();
+      ctx.scale(-1, 1);
+      drawCombatHero(ctx, 0, 0, { defendZone: 'torso', stance: 'furia_dragon' }, aiState, {
+        now,
+        lunge: Math.abs(lunge),
+        hitShake,
+        stanceColor: frameBorderColor,
+        skipChrome: true
+      });
+      ctx.restore();
+    } else {
+      const gW = 76;
+      const gH = 72;
+      const g = new PixelGrid(gW, gH);
+      const fx = new PixelGrid(gW, gH);
+      renderCreatureToGrid(g, fx, en, f, isAttacking);
+      g.applyOutline('#0a080c');
+
+      if (isHit) {
+        const flashCol = Math.floor(now / 60) % 2 === 0 ? '#ffffff' : '#ff6b6b';
+        for (let i = 0; i < g.data.length; i++) {
+          if (g.data[i] && g.data[i] !== '#0a080c' && g.data[i] !== 'rgba(6,4,4,0.65)') {
+            g.data[i] = flashCol;
+          }
+        }
+      }
+
+      const scale = 3;
+      const ox = Math.round(-(gW * scale) / 2 - 4);
+      const oy = Math.round(66 - 64 * scale);
+      g.flushToCanvas(ctx, ox, oy, scale);
+      fx.flushToCanvas(ctx, ox, oy, scale);
+    }
+
+    // 3. Live 3-Zone Target Reticle on Enemy Body (Cabeza / Torso / Piernas)
+    const atkZone = (combatState && combatState.attackZone) || 'head';
+    const targetY = atkZone === 'head' ? -44 : atkZone === 'legs' ? 28 : -8;
+    ctx.save();
+    ctx.strokeStyle = '#ff4b3e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, targetY, 15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-22, targetY);
+    ctx.lineTo(22, targetY);
+    ctx.moveTo(0, targetY - 22);
+    ctx.lineTo(0, targetY + 22);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Nameplate under Enemy Pedestal
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.92)';
+    ctx.fillRect(-84, 56, 168, 18);
+    ctx.strokeStyle = frameBorderColor;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-84, 56, 168, 18);
+    ctx.fillStyle = '#ffd8d4';
+    ctx.font = 'bold 10px Cinzel, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const shortEnemyName = String(en.name || 'Enemigo').split(',')[0].slice(0, 20);
+    ctx.fillText(`🎯 ${shortEnemyName} [Nv.${en.level}]`, 0, 65);
+
+    ctx.restore();
+  }
+
+  const _creatureGridCache = {};
+  function getCachedCreatureGrids(enemy, f) {
+    const id = String((enemy && enemy.id) || 'lobo_alba');
+    const key = `${id}:${f}`;
+    if (_creatureGridCache[key]) return _creatureGridCache[key];
+    const g = new PixelGrid(76, 72);
+    const fx = new PixelGrid(76, 72);
+    renderCreatureToGrid(g, fx, enemy || { id }, f, false);
+    g.applyOutline('#0a080c');
+
+    let minX = 76, maxX = 0, minY = 72, maxY = 0;
+    for (let y = 0; y < 72; y++) {
+      for (let x = 0; x < 76; x++) {
+        if (g.data[y * 76 + x] && g.data[y * 76 + x] !== 'rgba(6,4,4,0.65)') {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    const bw = Math.max(16, maxX - minX + 4);
+    const bh = Math.max(16, maxY - minY + 4);
+    const side = Math.min(72, Math.max(bw, bh));
+    const cx0 = Math.max(0, Math.min(76 - side, Math.floor((minX + maxX) / 2 - side / 2)));
+    const cy0 = Math.max(0, Math.min(72 - side, Math.floor((minY + maxY) / 2 - side / 2)));
+    const entry = { g, fx, crop: { x: cx0, y: cy0, w: side, h: side } };
+    _creatureGridCache[key] = entry;
+    return entry;
+  }
+
+  function drawCreaturePortrait(canvasOrId, enemy) {
+    const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    const isBoss = Boolean(enemy && (enemy.isBoss || enemy.isFinalBoss || enemy.isElite));
+    ctx.fillStyle = isBoss ? '#220b0c' : '#160e0e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = isBoss ? 'rgba(255, 86, 56, 0.16)' : 'rgba(212, 168, 67, 0.12)';
+    ctx.fillRect(2, 2, w - 4, h - 4);
+
+    if (enemy && enemy.isPvp) {
+      drawAiWarriorPortrait(canvas, enemy);
+      return;
+    }
+
+    const { g, fx, crop } = getCachedCreatureGrids(enemy || { id: 'lobo_alba' }, 0);
+    const scale = Math.max(0.75, Math.min(w / crop.w, h / crop.h));
+    const ox = Math.floor((w - crop.w * scale) / 2);
+    const oy = Math.floor((h - crop.h * scale) / 2);
+    g.flushToCanvas(ctx, ox, oy, scale, crop);
+    fx.flushToCanvas(ctx, ox, oy, scale, crop);
+  }
+
+  function drawHuntingCreatureSprite(ctx, x, y, ent, now) {
+    const f = Math.floor((now || performance.now()) / 210) & 3;
+    const { g, fx } = getCachedCreatureGrids(ent, f);
+
+    const scale = ent.isBoss ? 1.0 : 0.72;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(x, y);
+    if (ent.vx > 0) ctx.scale(-1, 1); // Face walking direction!
+    const ox = Math.round(-38 * scale);
+    const oy = Math.round(-38 * scale);
+    g.flushToCanvas(ctx, ox, oy, scale);
+    fx.flushToCanvas(ctx, ox, oy, scale);
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------------
+     11. ALL 4 RED PETS (MASCOTAS ROJAS) IN COMBAT (Detailed 26x24 Sprites)
+     ------------------------------------------------------------------------ */
+  function drawCombatPetPixel(ctx, x, y, petId, now) {
+    if (!petId) return;
+    const f = Math.floor((now || performance.now()) / 150) & 3;
+    const dy = f === 1 || f === 2 ? -2 : 0;
+    const g = new PixelGrid(26, 24);
+    const fx = new PixelGrid(26, 24);
+    const id = String(petId).toLowerCase();
+
+    if (id.includes('lobo')) {
+      // Lobo Huargo de Escarcha (Detailed Armored Frost Wolf Companion facing RIGHT)
+      g.shadedEllipse(11, 14, 6.2, 3.6, PAL.ice);
+      g.shadedEllipse(15, 12, 3.8, 3.8, PAL.luminita); // frost mane
+      g.shadedEllipse(19, 10, 3.4, 2.8, PAL.ice);      // wolf head
+      g.rect(21, 10, 3, 2, PAL.ice.l);                 // snout
+      g.vline(18, 6, 3, PAL.ice.h);                    // pointed ears
+      g.vline(20, 7, 2, PAL.ice.m);
+      g.shadedLimb(6, 13, 2, 9 + (f & 1), 1.8, PAL.luminita); // bushy frost tail
+      const stride = f & 1 ? 1 : -1;
+      g.shadedLimb(8, 17, 6 - stride, 22, 1.3, PAL.ice);
+      g.shadedLimb(14, 17, 16 + stride, 22, 1.3, PAL.ice);
+      fx.set(20, 9, '#ffffff');
+      fx.hline(9, 13, 4, '#70f2ff'); // glowing frost rune on flank
+    } else if (id.includes('fenix')) {
+      // Draco-Fénix de Ascua (Spreading Blazing Wings & Flowing Fire Tail)
+      const wy = f % 2 === 0 ? 3 : 11;
+      // Sweeping fire wings (curved multi-feather arcs)
+      g.shadedLimb(11, 11 + dy, 4, wy + dy, 2.4, PAL.fire);
+      g.shadedLimb(4, wy + dy, 1, wy + 4 + dy, 1.6, PAL.crimson);
+      g.shadedLimb(15, 11 + dy, 22, wy + dy, 2.4, PAL.fire);
+      g.shadedLimb(22, wy + dy, 25, wy + 4 + dy, 1.6, PAL.crimson);
+      // Phoenix body, crest & long streaming flame tail feathers
+      g.shadedEllipse(13, 12 + dy, 4.2, 3.4, PAL.crimson);
+      g.shadedEllipse(16, 9 + dy, 2.8, 2.5, PAL.fire);
+      g.hline(18, 9 + dy, 3, PAL.gold.h); // golden beak
+      g.line(15, 6 + dy, 13, 3 + dy, PAL.gold.h); // crest
+      g.shadedLimb(10, 14 + dy, 4, 20 + (f & 1), 1.6, PAL.fire);
+      fx.line(10, 15 + dy, 3, 21 - (f & 1), '#fff7ba');
+      fx.set(17, 8 + dy, '#fff7ba');
+      fx.set(3, wy + dy, '#fff7ba');
+      fx.set(23, wy + dy, '#fff7ba');
+    } else if (id.includes('arconte')) {
+      // Familiar de Luminita Astral (Faceted Hovering Crystal Archon + Orbiting Shards)
+      g.shadedTaper(13, 3 + dy, 2, 11, 8, PAL.luminita, true);
+      g.shadedTaper(13, 11 + dy, 11, 2, 9, PAL.luminita, false);
+      g.hline(9, 10 + dy, 9, PAL.gold.h); // arcane belt ring
+      fx.rect(12, 8 + dy, 3, 3, '#ffffff');
+      // Orbiting crystal prism wings
+      const ox = f & 1 ? 1 : 0;
+      g.shadedTaper(4 + ox, 7 - dy, 1, 4, 6, PAL.ice, true);
+      g.shadedTaper(22 - ox, 7 - dy, 1, 4, 6, PAL.ice, true);
+      fx.set(4 + ox, 9 - dy, '#ffffff');
+      fx.set(22 - ox, 9 - dy, '#ffffff');
+    } else {
+      // Halcón Solar de Vigía (Spreading Golden-Plumed Solar Falcon)
+      const wy = f % 2 === 0 ? 3 : 11;
+      g.shadedLimb(11, 11 + dy, 3, wy + dy, 2.4, PAL.gold);
+      g.shadedLimb(3, wy + dy, 1, wy + 5 + dy, 1.5, PAL.bronze);
+      g.shadedLimb(15, 11 + dy, 23, wy + dy, 2.4, PAL.gold);
+      g.shadedLimb(23, wy + dy, 25, wy + 5 + dy, 1.5, PAL.bronze);
+      g.shadedEllipse(13, 12 + dy, 4.2, 3.2, PAL.bronze);
+      g.shadedEllipse(16, 9 + dy, 2.8, 2.5, PAL.steel);
+      g.hline(18, 9 + dy, 3, PAL.gold.h); // curved beak
+      g.shadedLimb(10, 14 + dy, 5, 18 + dy, 1.8, PAL.bronze);
+      fx.set(17, 8 + dy, '#fff7ba');
+      fx.set(13, 12 + dy, '#fff29c');
+    }
+
+    g.applyOutline('#0a080c');
+    const scale = 2;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    g.flushToCanvas(ctx, Math.round(x - 13 * scale), Math.round(y - 12 * scale), scale);
+    fx.flushToCanvas(ctx, Math.round(x - 13 * scale), Math.round(y - 12 * scale), scale);
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------------
+     12. ALL 13 UNIQUE HANDCRAFTED HD PIXEL-ART NPC PORTRAITS (33x33 -> 4x)
+     Heroic Tactics Ogre / Fire Emblem Bust Proportions (Broad Shoulders + Open Hoods)
+     ------------------------------------------------------------------------ */
+  const NPC_DESIGNS = {
+    comandante_aurelius: { bg: ['#3d2a12', '#17100a'], skin: 'skin_ogriy', hair: 'hair_silver', beard: true, armor: 'gold', cloak: 'crimson', head: 'bare', eye: '#61e4ff', accent: 'lion', scar: true },
+    herrero_korgan:      { bg: ['#4a1e0e', '#170c08'], skin: 'skin_bronze', hair: 'hair_crimson', beard: true, armor: 'bronze', cloak: 'leather', head: 'band', eye: '#ffba33', accent: 'embers' },
+    alquimista_selene:   { bg: ['#26143b', '#0d0917'], skin: 'skin_pale', hair: 'hair_black', beard: false, armor: 'violet', cloak: 'crimson', head: 'hood_diadem', eye: '#59f299', accent: 'potion', longHair: true },
+    explorador_lyon:     { bg: ['#122e1d', '#08120c'], skin: 'skin_bronze', hair: 'hair_ogriy', beard: false, armor: 'leather', cloak: 'emerald', head: 'hood', eye: '#ffcf4d', accent: 'leaves' },
+    tabernero_balthus:   { bg: ['#422410', '#170d08'], skin: 'skin_ogriy', hair: 'hair_ogriy', beard: true, armor: 'crimson', cloak: 'leather', head: 'bare', eye: '#ffd647', accent: 'dice' },
+    maestre_eltico:      { bg: ['#102e2a', '#071211'], skin: 'skin_pale', hair: 'hair_silver', beard: true, armor: 'luminita', cloak: 'violet', head: 'diadem', eye: '#61e4ff', accent: 'cube', longHair: true },
+    domador_ignis:       { bg: ['#4d170e', '#170806'], skin: 'skin_deep', hair: 'hair_black', beard: true, armor: 'crimson', cloak: 'obsidian', head: 'helm_crest', eye: '#ff7738', accent: 'embers' },
+    druida_aelion:       { bg: ['#0e3020', '#06120c'], skin: 'skin_ogriy', hair: 'hair_silver', beard: true, armor: 'emerald', cloak: 'wood', head: 'antlers', eye: '#70ffa8', accent: 'leaves', longHair: true },
+    oraculo_miriel:      { bg: ['#122442', '#070d1a'], skin: 'skin_pale', hair: 'hair_silver', beard: false, armor: 'luminita', cloak: 'ice', head: 'diadem', eye: '#b8f2ff', accent: 'stars', longHair: true },
+    pescador_neron:      { bg: ['#0e2a38', '#061117'], skin: 'skin_bronze', hair: 'hair_silver', beard: true, armor: 'leather', cloak: 'ice', head: 'hat', eye: '#70e8ff', accent: 'stars' },
+    arcanista_orian:     { bg: ['#0e2f42', '#06111a'], skin: 'skin_ogriy', hair: 'hair_gold', beard: false, armor: 'luminita', cloak: 'gold', head: 'goggles', eye: '#70f2ff', accent: 'crystal' },
+    sumo_custodio_solaris:{ bg: ['#4a3510', '#171106'], skin: 'skin_ogriy', hair: 'hair_gold', beard: false, armor: 'solar', cloak: 'gold', head: 'sun_mask', eye: '#fff7ba', accent: 'halo' },
+    general_auron:       { bg: ['#47120e', '#140606'], skin: 'skin_bronze', hair: 'hair_black', beard: true, armor: 'obsidian', cloak: 'crimson', head: 'helm_crest', eye: '#ff523b', accent: 'embers', scar: true }
+  };
+
+  const _npcGridCache = {};
+  function getCachedNpcGrids(npcId) {
+    const key = NPC_DESIGNS[npcId] ? npcId : 'comandante_aurelius';
+    if (_npcGridCache[key]) return _npcGridCache[key];
+    const spec = NPC_DESIGNS[key];
+    const g = new PixelGrid(33, 33);
+    const bg = new PixelGrid(33, 33);
+    const fx = new PixelGrid(33, 33);
+    const cx = 16;
+
+    // 1. Atmospheric Dithered Portrait Backdrop + Subtle Bronze Frame
+    for (let y = 0; y < 33; y++) {
+      for (let x = 0; x < 33; x++) {
+        const d = Math.hypot((x - cx) / 18, (y - 14) / 18);
+        const bayer = (BAYER2[y & 1][x & 1] - 1.5) * 0.1;
+        bg.set(x, y, d + bayer < 0.72 ? spec.bg[0] : spec.bg[1]);
+      }
+    }
+    bg.hline(0, 0, 33, '#8c692f');
+    bg.hline(0, 32, 33, '#523b18');
+    bg.vline(0, 0, 33, '#8c692f');
+    bg.vline(32, 0, 33, '#8c692f');
+
+    const skinR = PAL[spec.skin] || PAL.skin_ogriy;
+    const hairR = PAL[spec.hair] || PAL.hair_ogriy;
+    const armR = PAL[spec.armor] || PAL.gold;
+    const clkR = PAL[spec.cloak] || PAL.crimson;
+
+    // 2. Back Hood / Long Hair Silhouette BEHIND Head & Shoulders
+    if (spec.head === 'hood' || spec.head === 'hood_diadem') {
+      g.shadedEllipse(cx, 15, 9.2, 9.0, clkR);
+      g.shadedTaper(cx, 18, 17, 23, 8, clkR, false);
+    } else if (spec.longHair) {
+      g.shadedTaper(cx, 11, 15, 18, 14, hairR, true);
+    }
+
+    // 3. Broad Heroic Shoulders, High Collar & Bust Armor (Starts high at y=21 — NO skinny neck!)
+    g.shadedTaper(cx, 21, 25, 31, 12, clkR, true);
+    g.shadedTaper(cx, 22, 19, 24, 11, armR, true);
+    g.shadedEllipse(cx - 10, 26, 5.5, 4.5, armR);
+    g.shadedEllipse(cx + 10, 26, 5.5, 4.5, armR);
+    // Raised Gorget / High Collar framing the neck cleanly
+    g.shadedTaper(cx, 20, 14, 17, 4, clkR, true);
+    g.hline(cx - 5, 22, 11, PAL.gold.l);
+    if (spec.accent === 'lion') {
+      g.shadedEllipse(cx - 10, 26, 2.8, 2.8, PAL.gold);
+      g.shadedEllipse(cx + 10, 26, 2.8, 2.8, PAL.gold);
+      g.rect(cx - 1, 26, 3, 4, PAL.gold.h);
+    }
+
+    // 4. Sturdy Short Neck & Expressive Sculpted RPG Head
+    g.shadedCylinder(cx - 3, 18, 7, 4, skinR);
+    g.shadedEllipse(cx, 14, 6.0, 6.4, skinR);
+    g.shadedTaper(cx, 17, 10, 6, 4, skinR, false); // strong jawline
+
+    // Expressive Brows, Eyes (sclera + colored iris), Nose & Scar
+    g.hline(cx - 4, 12, 3, hairR.d);
+    g.hline(cx + 2, 12, 3, hairR.d);
+    g.set(cx - 4, 13, '#e8edf5');
+    g.set(cx - 3, 13, spec.eye);
+    g.set(cx - 2, 13, '#10141f');
+    g.set(cx + 2, 13, '#10141f');
+    g.set(cx + 3, 13, spec.eye);
+    g.set(cx + 4, 13, '#e8edf5');
+    g.vline(cx, 14, 2, skinR.d);
+    if (spec.scar) {
+      g.line(cx + 1, 11, cx + 4, 17, '#b8323c');
+    }
+
+    // Beard or Expressive Mouth
+    if (spec.beard) {
+      g.shadedTaper(cx, 16, 11, 6, 6, hairR, false);
+      g.hline(cx - 3, 16, 7, hairR.l);
+      g.hline(cx - 2, 17, 5, skinR.d); // mouth tucked in mustache
+    } else {
+      g.hline(cx - 2, 17, 5, '#964e4b');
+    }
+
+    // 5. Unique Open-Face Headgear / Hair per NPC (NEVER covering faces except Sun-Mask!)
+    if (spec.head === 'hood' || spec.head === 'hood_diadem') {
+      g.shadedEllipse(cx, 8, 7.6, 3.6, clkR);
+      g.shadedTaper(cx, 5, 4, 13, 4, clkR, true);
+      g.vline(cx - 6, 10, 10, clkR.m);
+      g.vline(cx + 6, 10, 10, clkR.m);
+      g.hline(cx - 5, 10, 11, hairR.d);
+      if (spec.head === 'hood_diadem') {
+        g.hline(cx - 4, 9, 9, PAL.gold.h);
+        fx.set(cx, 9, '#59f299');
+      }
+    } else if (spec.head === 'hat') {
+      g.shadedEllipse(cx, 8, 6.4, 3.2, PAL.leather);
+      g.hline(cx - 10, 10, 21, PAL.leather.l);
+      g.hline(cx - 9, 11, 19, PAL.leather.d);
+      g.hline(cx - 5, 9, 11, PAL.luminita.l);
+    } else if (spec.head === 'antlers') {
+      g.shadedEllipse(cx, 9, 6.4, 3.2, hairR);
+      g.shadedLimb(cx - 4, 8, cx - 12, 2, 1.2, PAL.wood);
+      g.line(cx - 8, 5, cx - 9, 1, PAL.wood.h);
+      g.shadedLimb(cx + 4, 8, cx + 12, 2, 1.2, PAL.wood);
+      g.line(cx + 8, 5, cx + 9, 1, PAL.wood.h);
+    } else if (spec.head === 'sun_mask') {
+      g.shadedEllipse(cx, 14, 6.2, 6.5, PAL.gold);
+      g.hline(cx - 4, 13, 9, '#1a0e05');
+      fx.hline(cx - 3, 13, 2, '#fff7ba');
+      fx.hline(cx + 2, 13, 2, '#fff7ba');
+      for (let rx = -7; rx <= 7; rx += 3) g.line(cx + rx, 7, cx + Math.round(rx * 1.4), 2, PAL.solar.h);
+    } else if (spec.head === 'helm_crest') {
+      g.shadedEllipse(cx, 9, 6.8, 4.0, armR);
+      g.vline(cx - 6, 10, 7, armR.m);
+      g.vline(cx + 6, 10, 7, armR.m);
+      g.hline(cx - 6, 11, 13, PAL.gold.l);
+      g.shadedEllipse(cx, 5, 3.0, 2.4, PAL.crimson);
+    } else if (spec.head === 'goggles') {
+      g.shadedEllipse(cx, 8, 6.4, 3.4, hairR);
+      g.vline(cx - 6, 10, 5, hairR.m);
+      g.vline(cx + 6, 10, 5, hairR.m);
+      g.rect(cx - 5, 9, 4, 3, PAL.bronze.l);
+      g.rect(cx + 2, 9, 4, 3, PAL.bronze.l);
+      fx.rect(cx - 4, 10, 2, 1, '#70f2ff');
+      fx.rect(cx + 3, 10, 2, 1, '#70f2ff');
+    } else if (spec.head === 'diadem') {
+      g.shadedEllipse(cx, 9, 6.8, 3.4, hairR);
+      g.vline(cx - 6, 10, 9, hairR.m);
+      g.vline(cx + 6, 10, 9, hairR.m);
+      g.hline(cx - 5, 9, 11, PAL.gold.h);
+      fx.set(cx, 8, '#70f2ff');
+    } else if (spec.head === 'band') {
+      g.shadedEllipse(cx, 8, 6.6, 3.4, hairR);
+      g.hline(cx - 6, 10, 13, PAL.iron.l);
+      g.set(cx, 10, PAL.gold.h);
+    } else {
+      g.shadedEllipse(cx, 9, 6.6, 3.5, hairR);
+      g.vline(cx - 6, 10, 6, hairR.d);
+      g.vline(cx + 6, 10, 6, hairR.d);
+    }
+
+    // 6. Signature Floating Prop Accent (Cube, Potion, Crystal, Dice, Embers, Stars)
+    if (spec.accent === 'embers') {
+      fx.set(4, 20, '#ffba33'); fx.set(6, 14, '#ff6618'); fx.set(28, 17, '#ffba33'); fx.set(27, 9, '#fff7ba');
+    } else if (spec.accent === 'potion') {
+      fx.rect(25, 22, 4, 5, '#42b875'); fx.set(26, 21, '#9bfac2'); fx.set(27, 23, '#ffffff');
+    } else if (spec.accent === 'cube') {
+      fx.rect(25, 6, 4, 4, '#42b875'); fx.set(26, 7, '#ffffff'); fx.set(5, 12, '#61e4ff');
+    } else if (spec.accent === 'crystal') {
+      fx.line(27, 7, 27, 13, '#70f2ff'); fx.hline(25, 10, 5, '#70f2ff'); fx.set(27, 10, '#ffffff');
+    } else if (spec.accent === 'dice') {
+      fx.rect(25, 21, 5, 5, '#f5cc4c'); fx.set(26, 22, '#261505'); fx.set(28, 24, '#261505');
+    } else if (spec.accent === 'stars') {
+      fx.set(5, 6, '#ffffff'); fx.set(27, 8, '#70f2ff'); fx.set(6, 18, '#b8f2ff');
+    } else if (spec.accent === 'leaves') {
+      fx.set(5, 15, '#59f299'); fx.set(27, 13, '#42b875'); fx.set(26, 20, '#9bfac2');
+    } else if (spec.accent === 'halo') {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        fx.set(Math.round(cx + Math.cos(a) * 11), Math.round(13 + Math.sin(a) * 11), '#fff29c');
+      }
+    }
+
+    g.applyOutline('#0a080c');
+    const entry = { bg, g, fx, spec };
+    _npcGridCache[key] = entry;
+    return entry;
+  }
+
+  function drawNpcPortrait(canvasOrId, npcId) {
+    const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+
+    const { bg, g, fx, spec } = getCachedNpcGrids(npcId);
+    const scale = Math.max(1, Math.min(w / 33, h / 33));
+    const ox = Math.floor((w - 33 * scale) / 2);
+    const oy = Math.floor((h - 33 * scale) / 2);
+    ctx.fillStyle = spec.bg[1];
+    ctx.fillRect(0, 0, w, h);
+    bg.flushToCanvas(ctx, ox, oy, scale);
+    g.flushToCanvas(ctx, ox, oy, scale);
+    fx.flushToCanvas(ctx, ox, oy, scale);
+  }
+
+  /* ------------------------------------------------------------------------
+     13. AI WARRIOR BUST PORTRAIT + DOM BATCH HYDRATOR
+     ------------------------------------------------------------------------ */
+  const _aiPortraitCache = {};
+  function getCachedAiPortraitGrids(warrior) {
+    const key = String((warrior && (warrior.id || warrior.name)) || 'ai_default');
+    if (_aiPortraitCache[key]) return _aiPortraitCache[key];
+    const aiState = buildAiWarriorFakeState(warrior);
+    const loadout = resolveLoadout(aiState);
+    const bgG = new PixelGrid(65, 105);
+    const heroG = new PixelGrid(65, 105);
+    const fxG = new PixelGrid(65, 105);
+    drawGothicAlcoveBg(bgG, loadout, 0);
+    drawPaperDollHero(heroG, fxG, loadout, 0, 'idle');
+    heroG.applyOutline('#0a080c');
+    const entry = { bgG, heroG, fxG };
+    _aiPortraitCache[key] = entry;
+    return entry;
+  }
+
+  function drawAiWarriorPortrait(canvasOrId, warrior) {
+    const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+
+    const { bgG, heroG, fxG } = getCachedAiPortraitGrids(warrior);
+    const crop = w < 66 ? { x: 21, y: 14, w: 22, h: 22 } : { x: 16, y: 11, w: 33, h: 33 };
+    const sc = Math.max(1, Math.min(w / crop.w, h / crop.h));
+    const ox = Math.floor((w - crop.w * sc) / 2);
+    const oy = Math.floor((h - crop.h * sc) / 2);
+    ctx.fillStyle = '#0e0a09';
+    ctx.fillRect(0, 0, w, h);
+    bgG.flushToCanvas(ctx, ox, oy, sc, crop);
+    heroG.flushToCanvas(ctx, ox, oy, sc, crop);
+    fxG.flushToCanvas(ctx, ox, oy, sc, crop);
+  }
+
+  function hydratePixelPortraits(rootEl) {
+    const scope = rootEl || document;
+    if (!scope || !scope.querySelectorAll) return;
+    const art = window.GDL_ART || {};
+
+    scope.querySelectorAll('canvas[data-pixel-npc]').forEach((cv) => {
+      drawNpcPortrait(cv, cv.getAttribute('data-pixel-npc'));
+    });
+
+    scope.querySelectorAll('canvas[data-pixel-creature]').forEach((cv) => {
+      const cid = cv.getAttribute('data-pixel-creature');
+      const cr = (art.CREATURES || []).find((c) => c.id === cid) || { id: cid };
+      drawCreaturePortrait(cv, cr);
+    });
+
+    scope.querySelectorAll('canvas[data-pixel-ai]').forEach((cv) => {
+      const wid = cv.getAttribute('data-pixel-ai');
+      const wObj = (art.AI_WARRIORS || []).find((w) => w.id === wid) || { id: wid };
+      drawAiWarriorPortrait(cv, wObj);
+    });
+  }
+
   const API = {
     PAL,
     APPEARANCE_OPTIONS,
+    NPC_DESIGNS,
     PixelGrid,
     resolveLoadout,
     drawHeroAvatar,
     drawCombatHero,
     drawCombatMountPixel,
     drawCombatDisciplePixel,
+    drawCombatPetPixel,
+    drawCombatCreaturePixel,
+    drawCreaturePortrait,
+    drawHuntingCreatureSprite,
+    drawNpcPortrait,
+    drawAiWarriorPortrait,
+    hydratePixelPortraits,
     drawPixelBattleFx,
     drawHeroPortrait,
     startPaperDollLoop,
@@ -2064,5 +3179,6 @@ window.GDL_AVATAR = (function () {
   };
 
   window.GDL_HERO_PIXEL = API;
+  window.GDL_PIXEL_ART = API;
   return API;
 })();

@@ -70,7 +70,7 @@ window.GDL_MAIN_VIEWS = (function () {
       .map(
         (npc) => `
         <div class="gdl-entity-card skeuo-rel-card npc-card" data-open-npc="${npc.id}">
-          <img src="${npc.portrait}" alt="${npc.name}" class="npc-thumb-img" />
+          <canvas class="npc-thumb-img pixel-art-canvas" width="66" height="66" data-pixel-npc="${npc.id}" aria-label="${npc.name}"></canvas>
           <div class="entity-card-body">
             <span class="entity-badge">${npc.badge}</span>
             <h4 class="entity-name">${npc.name}</h4>
@@ -94,7 +94,7 @@ window.GDL_MAIN_VIEWS = (function () {
           : `Nivel ${cr.level}`;
         return `
           <div class="gdl-entity-card skeuo-rel-card creature-card ${cr.isBoss ? 'boss-border' : ''}">
-            <div class="creature-icon-medal">${cr.icon}</div>
+            <canvas class="creature-icon-medal pixel-art-canvas" width="64" height="64" data-pixel-creature="${cr.id}" aria-label="${cr.name}"></canvas>
             <div class="entity-card-body">
               <span class="entity-badge ${cr.isBoss ? 'crimson' : ''}">${tag} ${
           defeated ? '• ✓ Vencido' : ''
@@ -133,9 +133,7 @@ window.GDL_MAIN_VIEWS = (function () {
       .map(
         (w) => `
         <div class="gdl-entity-card skeuo-rel-card" style="cursor:default">
-          <div class="creature-icon-medal" style="width:34px;height:34px;font-size:16px">${
-            w.faction === 'khair' ? '🌋' : '☀️'
-          }</div>
+          <canvas class="creature-icon-medal pixel-art-canvas" width="44" height="44" style="width:36px;height:36px" data-pixel-ai="${w.id}" aria-label="${w.name}"></canvas>
           <div class="entity-card-body">
             <span class="entity-badge">${w.clan} • Nv.${w.level}</span>
             <h4 class="entity-name">${w.name}</h4>
@@ -250,6 +248,11 @@ window.GDL_MAIN_VIEWS = (function () {
         </div>
       </div>
     `;
+
+    // Hydrate all procedural pixel-art NPC, Creature & AI Warrior card portraits
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.hydratePixelPortraits === 'function') {
+      window.GDL_AVATAR.hydratePixelPortraits(container);
+    }
 
     // Bind lower location sub-tabs
     container.querySelectorAll('[data-loc-deck-tab]').forEach((tabBtn) => {
@@ -470,13 +473,6 @@ window.GDL_MAIN_VIEWS = (function () {
     const chain = combatState.comboChain || [];
     // Fury percentage rises with combo steps & turn momentum
     const furyPct = Math.min(100, chain.length * 34 + (combatState.readySuperBlow ? 32 : 12));
-
-    const heroPortraitSrc =
-      h.faction === 'khair' ? 'assets/combat/hero_magmar.jpg' : 'assets/combat/hero_paladin.jpg';
-    const enemyPortraitSrc =
-      window.GDL_COMBAT_CANVAS && window.GDL_COMBAT_CANVAS.getCreaturePortraitPath
-        ? window.GDL_COMBAT_CANVAS.getCreaturePortraitPath(en)
-        : 'assets/combat/creature_beast.jpg';
 
     const zones = [
       { id: 'head', label: 'Cabeza y Yelmo', short: 'CABEZA', icon: '🪖' },
@@ -723,7 +719,7 @@ window.GDL_MAIN_VIEWS = (function () {
                     ${combatState.enemyStunned ? `<span class="debuff-tag">💫 Aturdido</span>` : ''}
                   </div>
                 </div>
-                <img src="${enemyPortraitSrc}" alt="${en.name}" class="combat-header-portrait enemy-portrait" />
+                <canvas id="gdl-combat-header-enemy-portrait" class="combat-header-portrait enemy-portrait pixel-art-canvas" width="64" height="64" aria-label="${en.name}"></canvas>
               </div>
             </div>
 
@@ -862,13 +858,16 @@ window.GDL_MAIN_VIEWS = (function () {
       </div>
     `;
 
-    // Render main 60fps battle canvas, combat knight pixel paperdoll, and header pixel bust portrait
+    // Render main 60fps battle canvas, combat knight pixel paperdoll, and both header pixel portraits
     if (window.GDL_AVATAR) {
       if (window.GDL_AVATAR.drawHeroAvatar) {
         window.GDL_AVATAR.drawHeroAvatar('gdl-combat-knight-canvas', state, { compact: true });
       }
       if (window.GDL_AVATAR.drawHeroPortrait) {
         window.GDL_AVATAR.drawHeroPortrait('gdl-combat-header-hero-portrait', state);
+      }
+      if (window.GDL_AVATAR.drawCreaturePortrait) {
+        window.GDL_AVATAR.drawCreaturePortrait('gdl-combat-header-enemy-portrait', en);
       }
     }
     window.GDL_COMBAT_CANVAS.renderBattleCanvas('gdl-battle-canvas', combatState, loc);
@@ -1134,6 +1133,7 @@ window.GDL_MAIN_VIEWS = (function () {
       .map(
         (w) => `
         <div class="sidebar-warrior-row">
+          <canvas class="sw-pixel-avatar pixel-art-canvas" width="22" height="22" data-pixel-ai="${w.id}" aria-label="${w.name}"></canvas>
           <div class="sw-info">
             <span class="sw-name">${w.faction === 'khair' ? '🔥' : '☀️'} ${w.name}</span>
             <small class="sw-meta">Nv.${w.level} • ${w.clan}</small>
@@ -1147,6 +1147,10 @@ window.GDL_MAIN_VIEWS = (function () {
       `
       )
       .join('');
+
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.hydratePixelPortraits === 'function') {
+      window.GDL_AVATAR.hydratePixelPortraits(warriorsEl);
+    }
 
     warriorsEl.querySelectorAll('[data-sw-inspect]').forEach((btn) => {
       btn.addEventListener('click', () => actions.inspectAiWarrior(btn.getAttribute('data-sw-inspect')));

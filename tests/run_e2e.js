@@ -1603,6 +1603,118 @@ registerTest('Tier 1', 'F19', 'T1-F19-6', 'Combat battle canvas renders summoned
   assert.ok(fillRectCount > 180, `Combat with Hero + Ignifer + Disciple + Super-Blow pixel VFX must draw >180 pixel fillRect spans (got ${fillRectCount})`);
 });
 
+// --- F20: Full Character Universe in HD Procedural Pixel-Art (27 Creatures, 13 NPCs, 16 AI Warriors, 4 Red Pets) ---
+registerTest('Tier 1', 'F20', 'T1-F20-1', 'Combat stage renders Enemy Creature & Endgame Boss 100% with code (no creature JPG drawImage) and pixel header canvas', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.startCombat('vorathax_dragon_eclipse');
+
+  const enemyPortrait = env.document.getElementById('gdl-combat-header-enemy-portrait');
+  assert.ok(enemyPortrait && enemyPortrait.tagName === 'CANVAS', 'Combat header must render #gdl-combat-header-enemy-portrait canvas');
+  assert.ok(enemyPortrait.getContext('2d').ops.length > 35, 'Enemy header pixel portrait canvas must be drawn');
+
+  const bCanvas = env.document.getElementById('gdl-battle-canvas');
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const creatureJpgDraws = bCtx.ops.filter((o) => o.op === 'drawImage' && o.args[0] && String(o.args[0].src || '').includes('creature_'));
+  assert.strictEqual(creatureJpgDraws.length, 0, 'Combat canvas must NOT draw static creature_*.jpg portrait cards');
+  const fillRects = bCtx.ops.filter((o) => o.op === 'fillRect').length;
+  assert.ok(fillRects > 260, `Hero + Vorathax Dragon pixel battle scene must draw >260 fillRect spans (got ${fillRects})`);
+});
+
+registerTest('Tier 1', 'F20', 'T1-F20-2', 'PvP Duel renders mirrored AI Warrior via procedural pixel-art code without static JPGs', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const art = getArt(env);
+  const firstAi = art.AI_WARRIORS[0];
+  actions.startPvpCombat(firstAi.id);
+
+  const bCanvas = env.document.getElementById('gdl-battle-canvas');
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const charJpgDraws = bCtx.ops.filter(
+    (o) => o.op === 'drawImage' && o.args[0] && /hero_|creature_/.test(String(o.args[0].src || ''))
+  );
+  assert.strictEqual(charJpgDraws.length, 0, 'PvP battle canvas must render both combatants 100% via code');
+  assert.ok(bCtx.ops.filter((o) => o.op === 'fillRect').length > 260, 'PvP Hero vs AI Warrior must draw rich pixel spans');
+});
+
+registerTest('Tier 1', 'F20', 'T1-F20-3', 'All 13 NPCs have unique procedural pixel designs and hydrate cleanly in Location cards and NPC/System Modals', () => {
+  const env = createGameEnv();
+  const art = getArt(env);
+  const actions = getActions(env);
+  const av = env.window.GDL_PIXEL_ART;
+
+  const npcIds = Object.keys(art.NPCS);
+  assert.strictEqual(npcIds.length, 13, 'Must have 13 NPCs in catalog');
+  npcIds.forEach((id) => {
+    assert.ok(av.NPC_DESIGNS && av.NPC_DESIGNS[id], `Missing unique procedural pixel design for NPC '${id}'`);
+  });
+
+  const locNpcCanvases = env.document.querySelectorAll('#center-stage-container canvas[data-pixel-npc]');
+  assert.ok(locNpcCanvases.length >= 3, 'Location View must render procedural <canvas data-pixel-npc> portraits');
+  assert.ok(locNpcCanvases[0].getContext('2d').ops.length > 40, 'Location NPC pixel canvas must be hydrated');
+
+  actions.openNpcModal('alquimista_selene');
+  const modalNpcCanvas = env.document.querySelector('#gdl-modal-body canvas[data-pixel-npc="alquimista_selene"]');
+  assert.ok(modalNpcCanvas, 'NPC Dialog modal must render procedural <canvas data-pixel-npc="alquimista_selene">');
+  assert.ok(modalNpcCanvas.getContext('2d').ops.length > 40, 'NPC Dialog portrait canvas must be auto-hydrated by openModalShell');
+});
+
+registerTest('Tier 1', 'F20', 'T1-F20-4', 'Location Creature cards, AI Warrior cards, and Zone Navigation Sidebar hydrate procedural pixel canvases', () => {
+  const env = createGameEnv();
+  const crCanvases = env.document.querySelectorAll('#center-stage-container canvas[data-pixel-creature]');
+  assert.ok(crCanvases.length >= 1, 'Location View must render <canvas data-pixel-creature> cards');
+  assert.ok(crCanvases[0].getContext('2d').ops.length > 30, 'Location Creature card pixel canvas must be hydrated');
+
+  const aiCardCanvases = env.document.querySelectorAll('#center-stage-container canvas[data-pixel-ai]');
+  assert.ok(aiCardCanvases.length >= 1, 'Location View must render <canvas data-pixel-ai> warrior cards');
+  assert.ok(aiCardCanvases[0].getContext('2d').ops.length > 30, 'AI Warrior card pixel canvas must be hydrated');
+
+  const sidebarAiCanvases = env.document.querySelectorAll('#asteria-sidebar-warriors canvas[data-pixel-ai]');
+  assert.ok(sidebarAiCanvases.length >= 1, 'Zone Navigation Sidebar must render mini pixel avatars for AI Warriors');
+  assert.ok(sidebarAiCanvases[0].getContext('2d').ops.length > 25, 'Sidebar AI Warrior mini pixel avatar must be hydrated');
+});
+
+registerTest('Tier 1', 'F20', 'T1-F20-5', 'Hunting Canvas draws patrolling creatures with procedural pixel-art sprites while preserving Aggro Rings & Radar', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.switchCenterView('hunting');
+
+  const hCanvas = env.document.getElementById('gdl-hunting-canvas');
+  assert.ok(hCanvas, 'Hunting canvas must exist in hunting view');
+  const hCtx = hCanvas.getContext('2d');
+  hCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const fillRects = hCtx.ops.filter((o) => o.op === 'fillRect').length;
+  const arcs = hCtx.ops.filter((o) => o.op === 'arc').length;
+  assert.ok(fillRects > 80, `Hunting canvas must draw patrolling pixel-art creature spans (got ${fillRects})`);
+  assert.ok(arcs >= 4, `Hunting canvas must preserve Aggro Rings & Radar dots (got ${arcs})`);
+});
+
+registerTest('Tier 1', 'F20', 'T1-F20-6', 'Active Red Pet (Mascota Roja) renders in combat alongside Hero via drawCombatPetPixel', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const state = getState(env);
+
+  actions.startCombat('lobo_alba');
+  const bCanvas = env.document.getElementById('gdl-battle-canvas');
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const withoutPetRects = bCtx.ops.filter((o) => o.op === 'fillRect').length;
+
+  state.pets.owned.push('fenix_ascua');
+  state.pets.active = 'fenix_ascua';
+  bCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const withPetRects = bCtx.ops.filter((o) => o.op === 'fillRect').length;
+
+  assert.ok(withPetRects > withoutPetRects + 15, `Active Red Pet must add pixel spans to combat canvas (without=${withoutPetRects}, with=${withPetRects})`);
+});
+
 /* ==========================================================================
    TIER 2 — BOUNDARY & CORNER CASES (17 Features x 5 Tests = 85 Tests)
    ========================================================================== */

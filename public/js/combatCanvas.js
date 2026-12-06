@@ -135,158 +135,17 @@ window.GDL_COMBAT_CANVAS = (function () {
   }
 
   /* ------------------------------------------------------------------------
-     DRAW ARTICULATED ENEMY CREATURE / BOSS & 3-ZONE TARGET RETICLE
+     DRAW HD PROCEDURAL PIXEL-ART ENEMY CREATURE / BOSS / PVP WARRIOR (NO JPG)
      ------------------------------------------------------------------------ */
-  function drawEnemyCombatant(ctx, x, y, bob, combatState) {
-    const en = combatState.enemy || { name: 'Criatura', level: 1, icon: '👹' };
-    const portraitSrc = getCreaturePortraitPath(en);
-    const enemyImg = loadImg(portraitSrc);
-    const isBoss = Boolean(en.isBoss || en.isFinalBoss || en.isElite);
-    const frameBorderColor = isBoss ? '#ff4b3e' : '#d4a843';
-
-    ctx.save();
-    ctx.translate(x, y);
-
-    // 1. Enemy Runic Pedestal
-    ctx.strokeStyle = frameBorderColor;
-    ctx.lineWidth = isBoss ? 3 : 2;
-    ctx.fillStyle = isBoss ? 'rgba(230, 72, 59, 0.28)' : 'rgba(180, 50, 40, 0.2)';
-    ctx.beginPath();
-    ctx.ellipse(0, 66, 80, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // 2. HD Painted Creature / Boss Card Frame (Right-back of pedestal)
-    const cardW = isBoss ? 114 : 104;
-    const cardH = isBoss ? 144 : 136;
-    const cardX = -28;
-    const cardY = (isBoss ? -82 : -74) - bob * 0.6;
-
-    ctx.fillStyle = '#120b0a';
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    if (enemyImg && enemyImg.complete && enemyImg.naturalWidth > 0) {
-      ctx.drawImage(enemyImg, cardX + 2, cardY + 2, cardW - 4, cardH - 4);
+  function drawEnemyCombatant(ctx, x, y, now, combatState) {
+    const en = combatState.enemy || { id: 'lobo_alba', name: 'Criatura', level: 1, icon: '👹' };
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawCombatCreaturePixel === 'function') {
+      window.GDL_AVATAR.drawCombatCreaturePixel(ctx, x, y, en, combatState, {
+        now,
+        lunge: enemyLungeOffset,
+        hitShake: enemyHitShake
+      });
     }
-    ctx.strokeStyle = frameBorderColor;
-    ctx.lineWidth = isBoss ? 3 : 2.2;
-    ctx.strokeRect(cardX, cardY, cardW, cardH);
-
-    // Corner rivets
-    ctx.fillStyle = frameBorderColor;
-    ctx.fillRect(cardX - 2, cardY - 2, 5, 5);
-    ctx.fillRect(cardX + cardW - 3, cardY - 2, 5, 5);
-    ctx.fillRect(cardX - 2, cardY + cardH - 3, 5, 5);
-    ctx.fillRect(cardX + cardW - 3, cardY + cardH - 3, 5, 5);
-
-    // 3. Articulated Creature / Boss Silhouette in Foreground (Left of Portrait, facing Hero)
-    const ex = -36;
-    const ey = 2 - bob * 0.8;
-
-    // Aura glow behind creature
-    const auraGrad = ctx.createRadialGradient(ex, ey - 10, 6, ex, ey - 10, 48);
-    auraGrad.addColorStop(0, isBoss ? 'rgba(255, 75, 62, 0.45)' : 'rgba(212, 168, 67, 0.28)');
-    auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = auraGrad;
-    ctx.beginPath();
-    ctx.arc(ex, ey - 10, 48, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Creature Armored Body & Limbs
-    ctx.fillStyle = portraitSrc.includes('colossus')
-      ? '#163d4a'
-      : portraitSrc.includes('dragon')
-      ? '#3d100c'
-      : '#261d18';
-    ctx.strokeStyle = portraitSrc.includes('colossus') ? '#4ac0f0' : frameBorderColor;
-    ctx.lineWidth = 2;
-
-    // Legs
-    ctx.fillRect(ex - 14, ey + 16, 11, 35);
-    ctx.strokeRect(ex - 14, ey + 16, 11, 35);
-    ctx.fillRect(ex + 3, ey + 16, 11, 35);
-    ctx.strokeRect(ex + 3, ey + 16, 11, 35);
-
-    // Torso
-    ctx.beginPath();
-    ctx.moveTo(ex - 22, ey - 32);
-    ctx.lineTo(ex + 20, ey - 32);
-    ctx.lineTo(ex + 15, ey + 18);
-    ctx.lineTo(ex - 15, ey + 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Head / Horned Crown
-    ctx.beginPath();
-    ctx.arc(ex, ey - 46, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Horns
-    ctx.beginPath();
-    ctx.moveTo(ex - 10, ey - 54);
-    ctx.lineTo(ex - 20, ey - 68);
-    ctx.lineTo(ex - 4, ey - 58);
-    ctx.moveTo(ex + 10, ey - 54);
-    ctx.lineTo(ex + 20, ey - 68);
-    ctx.lineTo(ex + 4, ey - 58);
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing Creature Eyes
-    ctx.fillStyle = portraitSrc.includes('colossus') ? '#58e8ff' : '#ff4b3e';
-    ctx.fillRect(ex - 9, ey - 48, 5, 3);
-    ctx.fillRect(ex - 1, ey - 48, 5, 3);
-
-    // Creature Weapon / Claw pointing left toward Hero
-    ctx.save();
-    ctx.translate(ex - 24, ey - 8);
-    ctx.rotate(enemyLungeOffset < -2 ? -0.45 : 0.25);
-    ctx.fillStyle = portraitSrc.includes('colossus') ? '#6ee7ff' : '#ff6859';
-    ctx.strokeStyle = '#f4d068';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-4, 12);
-    ctx.lineTo(-6, -46);
-    ctx.lineTo(0, -60);
-    ctx.lineTo(6, -46);
-    ctx.lineTo(4, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // 4. Live 3-Zone Target Crosshair on Enemy Body (Cabeza / Torso / Piernas)
-    const atkZone = combatState.attackZone || 'head';
-    const targetY = atkZone === 'head' ? ey - 46 : atkZone === 'legs' ? ey + 32 : ey - 8;
-    ctx.save();
-    ctx.strokeStyle = '#ff4b3e';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(ex, targetY, 15, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ex - 21, targetY);
-    ctx.lineTo(ex + 21, targetY);
-    ctx.moveTo(ex, targetY - 21);
-    ctx.lineTo(ex, targetY + 21);
-    ctx.stroke();
-    ctx.restore();
-
-    // 5. Nameplate under Enemy Pedestal
-    ctx.fillStyle = 'rgba(10, 8, 6, 0.92)';
-    ctx.fillRect(-84, 56, 168, 18);
-    ctx.strokeStyle = frameBorderColor;
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-84, 56, 168, 18);
-    ctx.fillStyle = '#ffd8d4';
-    ctx.font = 'bold 10px Cinzel, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const shortEnemyName = String(en.name || 'Enemigo').split(',')[0].slice(0, 20);
-    ctx.fillText(`🎯 ${shortEnemyName} [Nv.${en.level}]`, 0, 65);
-
-    ctx.restore();
   }
 
   function drawFrame() {
@@ -302,7 +161,6 @@ window.GDL_COMBAT_CANVAS = (function () {
     const w = canvas.width;
     const h = canvas.height;
     const now = performance.now();
-    const bob = Math.sin(now * 0.0045) * 3.5;
 
     // Decay lunge and hit-shake offsets smoothly
     heroLungeOffset *= 0.82;
@@ -353,7 +211,12 @@ window.GDL_COMBAT_CANVAS = (function () {
 
     drawHeroCombatant(ctx, heroX, heroY, now, combatState, stanceColor);
 
-    // 2b. Pixel-Art Summoned Morok / Mount & Disciple Companions alongside Hero
+    // 2b. Pixel-Art Summoned Morok / Mount, Disciple & Active Red Pet Companions alongside Hero
+    const appState =
+      window.GDL_APP && typeof window.GDL_APP.getState === 'function'
+        ? window.GDL_APP.getState()
+        : null;
+
     if (combatState.summonedMorok && combatState.summonedMorok.hp > 0) {
       const m = combatState.summonedMorok;
       if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawCombatMountPixel === 'function') {
@@ -367,10 +230,16 @@ window.GDL_COMBAT_CANVAS = (function () {
       }
     }
 
-    // 3. Enemy Combatant (Right Side: Full Painted Creature Portrait + Articulated Creature + 3-Zone Reticle)
+    if (appState && appState.pets && appState.pets.active) {
+      if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawCombatPetPixel === 'function') {
+        window.GDL_AVATAR.drawCombatPetPixel(ctx, heroX - 66, heroY - 46, appState.pets.active, now);
+      }
+    }
+
+    // 3. Enemy Combatant (Right Side: 100% Code-Rendered HD Procedural Pixel-Art Creature / Boss / PvP Warrior)
     const enemyX = w * 0.77 + enemyLungeOffset + enemyShakeX;
     const enemyY = h * 0.54;
-    drawEnemyCombatant(ctx, enemyX, enemyY, bob, combatState);
+    drawEnemyCombatant(ctx, enemyX, enemyY, now, combatState);
 
     // 4. Center VS Turn Medallion & 3-Step Combo Chain Pips
     ctx.save();

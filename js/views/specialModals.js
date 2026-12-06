@@ -34,6 +34,9 @@ window.GDL_SPECIAL_MODALS = (function () {
     titleEl.innerHTML = `<span class="skeuo-modal-crown-gem"></span> ${titleHtml}`;
     bodyEl.innerHTML = `<div class="skeuo-reliquary-modal-inner">${bodyHtml}</div>`;
     backdrop.classList.remove('hidden');
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.hydratePixelPortraits === 'function') {
+      window.GDL_AVATAR.hydratePixelPortraits(bodyEl);
+    }
     return bodyEl;
   }
 
@@ -125,7 +128,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${loc.img}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${npc.portrait}" alt="${npc.name}" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="${npc.id}" aria-label="${npc.name}"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">${npc.badge} • ${loc.name}</span>
@@ -330,7 +333,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.ciudadela_luz}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.herrero_korgan}" alt="Herrero Korgan" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="herrero_korgan" aria-label="Herrero Korgan"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">3 de Recolección • 3 de Artesanía • 3 Especiales (Sanador, Cerrajero, Verdugo)</span>
@@ -502,7 +505,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.llanuras_alba}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.explorador_lyon}" alt="Explorador Lyon" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="explorador_lyon" aria-label="Explorador Lyon"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Compañeros de Combate de Asteria</span>
@@ -643,7 +646,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.templo_antiguo}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Comandante Aurelius" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="sumo_custodio_solaris" aria-label="Sumo Custodio Solaris"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Medallas de Bronce (500) • Plata (1000) • Oro (2000) • Culto (3000)</span>
@@ -684,7 +687,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.lago_espejo}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.alquimista_selene}" alt="Espejo Mágico" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="oraculo_miriel" aria-label="Oráculo Miriel"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Santuario del Lago del Espejo</span>
@@ -721,7 +724,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.ciudadela_luz}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.herrero_korgan}" alt="Tabernero Balthus" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="tabernero_balthus" aria-label="Tabernero Balthus"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Reputación de Tahúr (Катала): ${katalaPts} / 3000 pts</span>
@@ -814,7 +817,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.cuevas_cristalinas}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Campos de Batalla" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="comandante_aurelius" aria-label="Campos de Batalla"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Rango Militar: ${vInfo.title} • Valor: ${vInfo.valor} • 🏅 Trofeos: ${
@@ -944,7 +947,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.frontera_ceniza}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Coliseo PvP" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="general_auron" aria-label="General Auron"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Victorias en Arena: ${state.world.pvpWins || 0} • Clan: ${
@@ -1054,7 +1057,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.cuevas_cristalinas}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.arcanista_orian || ART.NPC_IMAGES.alquimista_selene}" alt="La Gruta" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="arcanista_orian" aria-label="Arcanista Orian"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">💎 Diamantes: ${state.hero.diamonds || 0} • 💠 Piedras de Transformación: ${actions.getItemQty(
@@ -1129,7 +1132,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.ciudadela_luz}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Hacienda" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="druida_aelion" aria-label="Druida Aelion"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">🪨 Bloques de Riolita: ${riolitaQty} • Bolsa: ${ART.formatCurrencyBadge(
@@ -1211,7 +1214,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.bosque_ecos}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.alquimista_selene}" alt="Barajas" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="maestre_eltico" aria-label="Maestre Éltico"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Baraja de Recursos • Mecenas II • Clanes de Asteria • Dragones • Sheara</span>
@@ -1299,7 +1302,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.lago_espejo}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.alquimista_selene}" alt="Feria y Rueda" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="oraculo_miriel" aria-label="Oráculo Miriel"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">💎 Diamantes: ${h.diamonds || 0} • ♦️ Rubíes: ${
@@ -1387,7 +1390,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.ciudadela_luz}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Banco Imperial" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="comandante_aurelius" aria-label="Comandante Aurelius"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Bóveda Bancaria: ${ART.formatCurrencyBadge(bankDep)} • Bolsa: ${ART.formatCurrencyBadge(
@@ -1532,8 +1535,12 @@ window.GDL_SPECIAL_MODALS = (function () {
     );
 
     if (!body) return;
-    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawHeroPortrait === 'function') {
-      window.GDL_AVATAR.drawHeroPortrait('gdl-profile-hero-canvas', state);
+    if (window.GDL_AVATAR) {
+      if (inspectedAi && typeof window.GDL_AVATAR.drawAiWarriorPortrait === 'function') {
+        window.GDL_AVATAR.drawAiWarriorPortrait('gdl-profile-hero-canvas', inspectedAi);
+      } else if (typeof window.GDL_AVATAR.drawHeroPortrait === 'function') {
+        window.GDL_AVATAR.drawHeroPortrait('gdl-profile-hero-canvas', state);
+      }
     }
     const promoInput = body.querySelector('#input-promocode');
     const promoBtn = body.querySelector('#btn-redeem-promocode');
@@ -1617,7 +1624,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.templo_antiguo}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.alquimista_selene}" alt="Biblioteca de Faeo" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="alquimista_selene" aria-label="Alquimista Selene"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Códices de Faeo • Mentores • Orden de los Balagures</span>
@@ -1683,7 +1690,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.ciudadela_luz}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Comandante Aurelius" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="comandante_aurelius" aria-label="Comandante Aurelius"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Campaña Principal e Hitos de Estancia</span>
@@ -1760,7 +1767,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.frontera_ceniza}')">
           <div class="npc-hd-banner-overlay"></div>
           <div class="npc-hd-portrait-frame">
-            <img src="${ART.NPC_IMAGES.comandante_aurelius}" alt="Comandante Aurelius" />
+            <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="comandante_aurelius" aria-label="Comandante Aurelius"></canvas>
           </div>
           <div class="npc-hd-dialogue-content">
             <span class="scene-subtitle-pill">Estancia Final Suprema Conquistada</span>
