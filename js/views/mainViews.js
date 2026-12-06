@@ -869,6 +869,9 @@ window.GDL_MAIN_VIEWS = (function () {
       if (window.GDL_AVATAR.drawCreaturePortrait) {
         window.GDL_AVATAR.drawCreaturePortrait('gdl-combat-header-enemy-portrait', en);
       }
+      if (window.GDL_AVATAR.hydratePixelPortraits) {
+        window.GDL_AVATAR.hydratePixelPortraits(container);
+      }
     }
     window.GDL_COMBAT_CANVAS.renderBattleCanvas('gdl-battle-canvas', combatState, loc);
 

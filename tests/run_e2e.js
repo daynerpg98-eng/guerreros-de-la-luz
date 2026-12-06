@@ -1715,6 +1715,83 @@ registerTest('Tier 1', 'F20', 'T1-F20-6', 'Active Red Pet (Mascota Roja) renders
   assert.ok(withPetRects > withoutPetRects + 15, `Active Red Pet must add pixel spans to combat canvas (without=${withoutPetRects}, with=${withPetRects})`);
 });
 
+// --- F21: Total Pixel-Art Completion (HUD Mini-Avatar, Companions, Coliseo PvP, Hunting Scout & Resources, 102 Item Icons, Victory Showcase) ---
+registerTest('Tier 1', 'F21', 'T1-F21-1', 'Top HUD renders live #hud-hero-mini-portrait procedural pixel canvas synced with Hero state', () => {
+  const env = createGameEnv();
+  const mini = env.document.getElementById('hud-hero-mini-portrait');
+  assert.ok(mini && mini.tagName === 'CANVAS', 'Top HUD must contain #hud-hero-mini-portrait canvas');
+  assert.ok(mini.getContext('2d').ops.length > 40, 'Top HUD hero mini-portrait must be drawn on boot');
+});
+
+registerTest('Tier 1', 'F21', 'T1-F21-2', 'Mounts, Red Pets & Disciples modal and Hero Companion Strip hydrate procedural pixel companion portraits', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const state = getState(env);
+  state.hero.copper = 50000;
+  actions.buyOrEquipMount('ignifer');
+  state.pets.owned.push('fenix_ascua');
+  state.pets.active = 'fenix_ascua';
+  actions.recruitOrTrainDisciple('discipulo_mago');
+  actions.setActiveDisciple('discipulo_mago');
+
+  const compMount = env.document.querySelector('#hero-companions-strip canvas[data-pixel-mount="ignifer"]');
+  const compPet = env.document.querySelector('#hero-companions-strip canvas[data-pixel-pet="fenix_ascua"]');
+  const compDisc = env.document.querySelector('#hero-companions-strip canvas[data-pixel-disciple="discipulo_mago"]');
+  assert.ok(compMount && compMount.getContext('2d').ops.length > 30, 'Companion strip must hydrate Ignifer pixel portrait');
+  assert.ok(compPet && compPet.getContext('2d').ops.length > 30, 'Companion strip must hydrate Red Pet pixel portrait');
+  assert.ok(compDisc && compDisc.getContext('2d').ops.length > 30, 'Companion strip must hydrate Disciple pixel portrait');
+
+  actions.openSpecialModal('mounts');
+  assert.strictEqual(env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-mount]').length, 4, 'Mounts modal must render 4 pixel mount portraits');
+  assert.strictEqual(env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-pet]').length, 4, 'Mounts modal must render 4 pixel pet portraits');
+  assert.strictEqual(env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-disciple]').length, 3, 'Mounts modal must render 3 pixel disciple portraits');
+});
+
+registerTest('Tier 1', 'F21', 'T1-F21-3', 'Coliseo PvP modal renders all 16 AI Warriors with hydrated procedural pixel portraits', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.openSpecialModal('clans');
+  const pvpPortraits = env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-ai]');
+  assert.strictEqual(pvpPortraits.length, 16, `Coliseo PvP modal must render all 16 AI Warrior pixel canvases (got ${pvpPortraits.length})`);
+  assert.ok(pvpPortraits[0].getContext('2d').ops.length > 30, 'Coliseo PvP AI Warrior pixel canvas must be hydrated');
+});
+
+registerTest('Tier 1', 'F21', 'T1-F21-4', 'Hunting Canvas renders Pixel Resource Nodes and Live Pixel Hero Scout without emoji fallbacks', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.switchCenterView('hunting');
+  const hCanvas = env.document.getElementById('gdl-hunting-canvas');
+  const hCtx = hCanvas.getContext('2d');
+  hCtx.ops = [];
+  env.stepAnimationFrames(1);
+  const fillRects = hCtx.ops.filter((o) => o.op === 'fillRect').length;
+  const ellipses = hCtx.ops.filter((o) => o.op === 'ellipse').length;
+  assert.ok(fillRects > 200, `Hunting Canvas with Hero Scout + Pixel Creatures + Pixel Resources must draw >200 fillRect spans (got ${fillRects})`);
+  assert.ok(ellipses >= 1, 'Hunting Canvas must draw Hero Scout camp pedestal ellipse');
+});
+
+registerTest('Tier 1', 'F21', 'T1-F21-5', 'Backpack 10x6 Grid and NPC Merchant Shops render hydrated procedural pixel-art item icons for non-SVG artifacts', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const bagItemCanvases = env.document.querySelectorAll('#right-dock-content canvas[data-pixel-item]');
+  assert.ok(bagItemCanvases.length >= 1, 'Backpack must render procedural <canvas data-pixel-item> icons for non-SVG items');
+  assert.ok(bagItemCanvases[0].getContext('2d').ops.length > 12, 'Backpack pixel item icon canvas must be hydrated');
+
+  actions.openNpcModal('herrero_korgan');
+  const shopCanvases = env.document.querySelectorAll('#gdl-modal-body canvas[data-pixel-item]');
+  assert.ok(shopCanvases.length >= 2, 'NPC Shop modal must render procedural <canvas data-pixel-item> icons');
+  assert.ok(shopCanvases[0].getContext('2d').ops.length > 12, 'NPC Shop pixel item icon must be hydrated');
+});
+
+registerTest('Tier 1', 'F21', 'T1-F21-6', 'Endgame Victory Cinematic modal renders Hero Victory Pose canvas alongside Comandante Aurelius', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.openSpecialModal('victory');
+  const vicHero = env.document.getElementById('gdl-victory-hero-canvas');
+  assert.ok(vicHero && vicHero.tagName === 'CANVAS', 'Victory modal must render #gdl-victory-hero-canvas');
+  assert.ok(vicHero.getContext('2d').ops.length > 100, 'Victory Hero Pose canvas must draw full pixel-art Hero');
+});
+
 /* ==========================================================================
    TIER 2 — BOUNDARY & CORNER CASES (17 Features x 5 Tests = 85 Tests)
    ========================================================================== */

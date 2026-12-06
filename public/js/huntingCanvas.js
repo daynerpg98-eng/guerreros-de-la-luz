@@ -162,8 +162,11 @@ window.GDL_HUNTING_CANVAS = (function () {
       }
     }
 
+    let lastMouseX = canvas.width * 0.65;
+
     function handleCanvasMove(e) {
       const { mx, my } = getMouseCoords(e);
+      lastMouseX = mx;
       let found = null;
       for (let i = entities.length - 1; i >= 0; i--) {
         const ent = entities[i];
@@ -185,6 +188,7 @@ window.GDL_HUNTING_CANVAS = (function () {
     function loop() {
       const w = canvas.width;
       const h = canvas.height;
+      const now = performance.now();
       ctx.clearRect(0, 0, w, h);
 
       // 1. Draw HD Oil Background
@@ -252,13 +256,19 @@ window.GDL_HUNTING_CANVAS = (function () {
         ctx.fill();
         ctx.stroke();
 
-        // Creature Sprite (HD Procedural Pixel-Art) or Resource Icon
+        // Creature Sprite or Resource Node Sprite (100% Procedural Pixel-Art!)
         if (
           ent.kind === 'creature' &&
           window.GDL_AVATAR &&
           typeof window.GDL_AVATAR.drawHuntingCreatureSprite === 'function'
         ) {
-          window.GDL_AVATAR.drawHuntingCreatureSprite(ctx, ent.x, ent.y, ent, performance.now());
+          window.GDL_AVATAR.drawHuntingCreatureSprite(ctx, ent.x, ent.y, ent, now);
+        } else if (
+          ent.kind === 'resource' &&
+          window.GDL_AVATAR &&
+          typeof window.GDL_AVATAR.drawHuntingResourcePixel === 'function'
+        ) {
+          window.GDL_AVATAR.drawHuntingResourcePixel(ctx, ent.x, ent.y, ent, now);
         } else {
           ctx.font = ent.isBoss ? '27px serif' : '22px serif';
           ctx.textAlign = 'center';
@@ -292,6 +302,28 @@ window.GDL_HUNTING_CANVAS = (function () {
         ctx.restore();
       });
 
+      // 2b. Live Pixel-Art Hero Hunter standing guard in Hunting Grounds
+      const heroScoutX = Math.round(w * 0.5);
+      const heroScoutY = Math.round(h - 46);
+      const appState =
+        window.GDL_APP && typeof window.GDL_APP.getState === 'function'
+          ? window.GDL_APP.getState()
+          : null;
+      if (
+        appState &&
+        window.GDL_AVATAR &&
+        typeof window.GDL_AVATAR.drawHuntingHeroSprite === 'function'
+      ) {
+        window.GDL_AVATAR.drawHuntingHeroSprite(
+          ctx,
+          heroScoutX,
+          heroScoutY,
+          appState,
+          now,
+          lastMouseX < heroScoutX
+        );
+      }
+
       // 3. Corner Minimap / Radar Overlay (Top-Right)
       const mapW = 128;
       const mapH = 68;
@@ -307,6 +339,12 @@ window.GDL_HUNTING_CANVAS = (function () {
       ctx.fillStyle = '#f4d068';
       ctx.font = 'bold 9px Cinzel, serif';
       ctx.fillText('RADAR DE CAZA', mapX + 8, mapY + 11);
+
+      // Hero position beacon on Radar
+      ctx.beginPath();
+      ctx.arc(mapX + 6 + (heroScoutX / w) * (mapW - 12), mapY + 16 + (heroScoutY / h) * (mapH - 22), 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f4d068';
+      ctx.fill();
 
       entities.forEach((ent) => {
         if (!isEntityVisible(ent)) return;

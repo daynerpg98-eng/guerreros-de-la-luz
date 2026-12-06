@@ -3130,6 +3130,538 @@ window.GDL_AVATAR = (function () {
     fxG.flushToCanvas(ctx, ox, oy, sc, crop);
   }
 
+  /* ------------------------------------------------------------------------
+     14. COMPANION PORTRAITS (4 MOUNTS, 4 RED PETS, 3 DISCIPLES) — CACHED
+     ------------------------------------------------------------------------ */
+  const _companionPortraitCache = {};
+
+  function drawFramedBackdrop(bg, w, h, c0, c1, borderCol) {
+    const cx = Math.floor(w / 2);
+    const cy = Math.floor(h / 2);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x - cx) / (w * 0.56), (y - cy) / (h * 0.56));
+        const bayer = (BAYER2[y & 1][x & 1] - 1.5) * 0.1;
+        bg.set(x, y, d + bayer < 0.72 ? c0 : c1);
+      }
+    }
+    bg.hline(0, 0, w, borderCol || '#8c692f');
+    bg.hline(0, h - 1, w, '#473114');
+    bg.vline(0, 0, h, borderCol || '#8c692f');
+    bg.vline(w - 1, 0, h, borderCol || '#8c692f');
+  }
+
+  function flushCachedSquarePortrait(canvasOrId, entry, gridSide) {
+    const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    const scale = Math.max(0.75, Math.min(w / gridSide, h / gridSide));
+    const ox = Math.floor((w - gridSide * scale) / 2);
+    const oy = Math.floor((h - gridSide * scale) / 2);
+    ctx.fillStyle = entry.bgHex || '#120d0b';
+    ctx.fillRect(0, 0, w, h);
+    entry.bg.flushToCanvas(ctx, ox, oy, scale);
+    entry.g.flushToCanvas(ctx, ox, oy, scale);
+    entry.fx.flushToCanvas(ctx, ox, oy, scale);
+  }
+
+  function drawMountPortrait(canvasOrId, mountId) {
+    const id = String(mountId || 'corcel_alba').toLowerCase();
+    const key = 'mount:' + id;
+    if (!_companionPortraitCache[key]) {
+      const bg = new PixelGrid(28, 28);
+      const g = new PixelGrid(28, 28);
+      const fx = new PixelGrid(28, 28);
+      const isIgnifer = id.includes('ignifer');
+      const isGrifo = id.includes('grifo');
+      const isPantera = id.includes('pantera');
+
+      const bgColors = isIgnifer
+        ? ['#4d160b', '#170705', '#ff8c24']
+        : isGrifo
+        ? ['#3d2b0e', '#161006', '#e6b843']
+        : isPantera
+        ? ['#102d20', '#06120c', '#42b875']
+        : ['#182940', '#0a1019', '#61c7ff'];
+      drawFramedBackdrop(bg, 28, 28, bgColors[0], bgColors[1], bgColors[2]);
+
+      if (isGrifo) {
+        // Majestic Golden-Winged Imperial Griffin Portrait
+        g.shadedLimb(11, 14, 4, 6, 2.5, PAL.gold);
+        g.shadedLimb(13, 14, 9, 5, 2.2, PAL.gold);
+        g.shadedEllipse(11, 17, 6.2, 4.4, PAL.gold);
+        g.shadedLimb(14, 15, 18, 10, 2.8, PAL.steel);
+        g.shadedEllipse(19, 9, 4.2, 3.6, PAL.steel);
+        g.shadedTaper(24, 9, 4, 2, 3, PAL.gold, true); // curved golden beak
+        g.line(17, 6, 13, 4, PAL.gold.h); // ear tufts
+        g.shadedLimb(8, 20, 7, 25, 1.5, PAL.bronze);
+        g.shadedLimb(14, 20, 15, 25, 1.5, PAL.bronze);
+        fx.set(20, 8, '#fff7ba');
+        fx.set(5, 7, '#fff29c');
+      } else if (isPantera) {
+        // Shadow Panther of the Echoes Portrait
+        g.shadedEllipse(12, 18, 7.2, 4.0, PAL.obsidian);
+        g.shadedLimb(6, 17, 2, 11, 1.8, PAL.obsidian);
+        fx.line(5, 16, 2, 11, '#59f299');
+        g.shadedEllipse(19, 13, 4.2, 3.8, PAL.obsidian);
+        g.vline(17, 8, 3, PAL.obsidian.l);
+        g.vline(20, 8, 3, PAL.obsidian.l);
+        g.shadedLimb(9, 21, 7, 25, 1.5, PAL.obsidian);
+        g.shadedLimb(16, 21, 18, 25, 1.5, PAL.obsidian);
+        fx.hline(19, 13, 3, '#59f299');
+        fx.set(20, 13, '#ffffff');
+      } else {
+        // Ignifer Blazing Flame Steed or Corcel del Alba Armored Warhorse
+        const bodyR = isIgnifer ? PAL.obsidian : PAL.steel;
+        const maneR = isIgnifer ? PAL.fire : PAL.gold;
+        const armorR = isIgnifer ? PAL.crimson : PAL.gold;
+        g.shadedEllipse(11, 17, 6.8, 4.4, bodyR);
+        g.shadedTaper(11, 14, 8, 6, 6, armorR, true);
+        g.shadedLimb(15, 16, 18, 10, 3.2, bodyR);
+        g.shadedEllipse(20, 9, 4.0, 3.0, bodyR);
+        g.rect(22, 10, 3, 2, bodyR.m); // muzzle
+        g.vline(19, 5, 3, bodyR.l);    // ears
+        // Flowing blazing / golden mane & tail
+        for (let i = 0; i < 6; i++) {
+          fx.set(16 - i, 7 + Math.floor(i * 0.7), i % 2 === 0 ? maneR.h : maneR.m);
+          fx.set(15 - i, 9 + Math.floor(i * 0.6), maneR.l);
+        }
+        g.shadedLimb(5, 16, 2, 22, 2.0, maneR);
+        g.shadedLimb(7, 20, 6, 25, 1.5, bodyR);
+        g.shadedLimb(15, 20, 16, 25, 1.5, bodyR);
+        fx.set(21, 8, isIgnifer ? '#fff7ba' : '#61e4ff');
+        if (isIgnifer) {
+          fx.set(6, 25, '#ffba33');
+          fx.set(16, 25, '#ffba33');
+        }
+      }
+      g.applyOutline('#0a080c');
+      _companionPortraitCache[key] = { bg, g, fx, bgHex: bgColors[1] };
+    }
+    flushCachedSquarePortrait(canvasOrId, _companionPortraitCache[key], 28);
+  }
+
+  function drawPetPortrait(canvasOrId, petId) {
+    const id = String(petId || 'halcon_alba').toLowerCase();
+    const key = 'pet:' + id;
+    if (!_companionPortraitCache[key]) {
+      const bg = new PixelGrid(28, 28);
+      const g = new PixelGrid(28, 28);
+      const fx = new PixelGrid(28, 28);
+      const isLobo = id.includes('lobo');
+      const isFenix = id.includes('fenix');
+      const isArconte = id.includes('arconte');
+
+      const bgColors = isFenix
+        ? ['#4f160b', '#180705', '#ff6618']
+        : isLobo
+        ? ['#122d40', '#07111a', '#70f2ff']
+        : isArconte
+        ? ['#1d1847', '#0a081a', '#61e4ff']
+        : ['#422d0f', '#171006', '#f5cc4c'];
+      drawFramedBackdrop(bg, 28, 28, bgColors[0], bgColors[1], bgColors[2]);
+
+      if (isLobo) {
+        g.shadedEllipse(12, 17, 6.4, 3.8, PAL.ice);
+        g.shadedEllipse(16, 15, 4.0, 4.0, PAL.luminita);
+        g.shadedEllipse(20, 12, 3.6, 3.0, PAL.ice);
+        g.rect(22, 12, 3, 2, PAL.ice.l);
+        g.vline(19, 8, 3, PAL.ice.h);
+        g.shadedLimb(7, 16, 3, 11, 2.0, PAL.luminita);
+        g.shadedLimb(9, 20, 7, 25, 1.4, PAL.ice);
+        g.shadedLimb(15, 20, 17, 25, 1.4, PAL.ice);
+        fx.set(21, 11, '#ffffff');
+        fx.hline(10, 16, 4, '#70f2ff');
+      } else if (isFenix) {
+        g.shadedLimb(12, 13, 4, 5, 2.5, PAL.fire);
+        g.shadedLimb(4, 5, 2, 10, 1.6, PAL.crimson);
+        g.shadedLimb(16, 13, 24, 5, 2.5, PAL.fire);
+        g.shadedLimb(24, 5, 26, 10, 1.6, PAL.crimson);
+        g.shadedEllipse(14, 14, 4.4, 3.6, PAL.crimson);
+        g.shadedEllipse(17, 11, 3.0, 2.6, PAL.fire);
+        g.hline(19, 11, 3, PAL.gold.h);
+        g.shadedLimb(11, 16, 5, 23, 1.8, PAL.fire);
+        fx.line(11, 17, 4, 24, '#fff7ba');
+        fx.set(18, 10, '#fff7ba');
+        fx.set(5, 6, '#fff7ba');
+        fx.set(23, 6, '#fff7ba');
+      } else if (isArconte) {
+        g.shadedTaper(14, 5, 2, 12, 9, PAL.luminita, true);
+        g.shadedTaper(14, 14, 12, 2, 9, PAL.luminita, false);
+        g.hline(10, 13, 9, PAL.gold.h);
+        fx.rect(13, 11, 3, 3, '#ffffff');
+        g.shadedTaper(5, 10, 1, 4, 7, PAL.ice, true);
+        g.shadedTaper(23, 10, 1, 4, 7, PAL.ice, true);
+        fx.set(5, 12, '#ffffff');
+        fx.set(23, 12, '#ffffff');
+      } else {
+        g.shadedLimb(12, 13, 4, 6, 2.5, PAL.gold);
+        g.shadedLimb(4, 6, 2, 11, 1.6, PAL.bronze);
+        g.shadedLimb(16, 13, 24, 6, 2.5, PAL.gold);
+        g.shadedLimb(24, 6, 26, 11, 1.6, PAL.bronze);
+        g.shadedEllipse(14, 14, 4.4, 3.4, PAL.bronze);
+        g.shadedEllipse(17, 11, 3.0, 2.6, PAL.steel);
+        g.hline(19, 11, 3, PAL.gold.h);
+        g.shadedLimb(11, 16, 6, 22, 1.8, PAL.bronze);
+        fx.set(18, 10, '#fff7ba');
+      }
+      g.applyOutline('#0a080c');
+      _companionPortraitCache[key] = { bg, g, fx, bgHex: bgColors[1] };
+    }
+    flushCachedSquarePortrait(canvasOrId, _companionPortraitCache[key], 28);
+  }
+
+  function drawDisciplePortrait(canvasOrId, discipleId) {
+    const id = String(discipleId || 'discipulo_guerrero').toLowerCase();
+    const key = 'disc:' + id;
+    if (!_companionPortraitCache[key]) {
+      const bg = new PixelGrid(28, 28);
+      const g = new PixelGrid(28, 28);
+      const fx = new PixelGrid(28, 28);
+      const isMage = id.includes('mago');
+      const isAss = id.includes('asesino');
+      const cx = 14;
+
+      const bgColors = isMage
+        ? ['#1d1442', '#0b081a', '#70f2ff']
+        : isAss
+        ? ['#102d1e', '#06120b', '#59f299']
+        : ['#401c12', '#170a07', '#f5cc4c'];
+      drawFramedBackdrop(bg, 28, 28, bgColors[0], bgColors[1], bgColors[2]);
+
+      const clkR = isMage ? PAL.violet : isAss ? PAL.obsidian : PAL.crimson;
+      const armR = isMage ? PAL.luminita : isAss ? PAL.emerald : PAL.steel;
+      const skinR = PAL.skin_ogriy;
+
+      // Shoulders & High Collar
+      g.shadedTaper(cx, 17, 20, 24, 10, clkR, true);
+      g.shadedTaper(cx, 18, 15, 19, 9, armR, true);
+      g.shadedEllipse(cx - 8, 21, 4.2, 3.5, armR);
+      g.shadedEllipse(cx + 8, 21, 4.2, 3.5, armR);
+      g.shadedCylinder(cx - 2, 15, 5, 3, skinR);
+
+      if (isMage) {
+        // Pointed Arcane Hat + Glowing Eyes + Levitating Crystal Staff Tip
+        g.shadedEllipse(cx, 12, 4.8, 5.0, skinR);
+        g.shadedTaper(cx, 2, 2, 14, 8, PAL.violet, true);
+        g.hline(cx - 9, 9, 19, PAL.violet.l);
+        g.hline(cx - 5, 8, 11, PAL.gold.h);
+        fx.set(cx - 2, 12, '#70f2ff');
+        fx.set(cx + 2, 12, '#70f2ff');
+        g.vline(23, 9, 17, PAL.wood.m);
+        fx.ellipse(23, 8, 2.2, 2.2, '#70f2ff');
+        fx.set(23, 8, '#ffffff');
+      } else if (isAss) {
+        // Shadow Hood + Face Scarf + Twin Emerald Daggers
+        g.shadedEllipse(cx, 12, 6.4, 6.2, PAL.obsidian);
+        g.shadedEllipse(cx, 12, 4.5, 4.4, skinR);
+        g.shadedTaper(cx, 13, 9, 7, 4, PAL.emerald, false); // shadow face mask
+        g.shadedEllipse(cx, 8, 6.2, 3.0, PAL.obsidian);
+        fx.hline(cx - 3, 11, 2, '#59f299');
+        fx.hline(cx + 2, 11, 2, '#59f299');
+        g.line(4, 24, 8, 14, PAL.steel.h);
+        fx.set(8, 14, '#59f299');
+      } else {
+        // Armored Vanguard Knight with Plumed Steel Helm & Glowing Sword
+        g.shadedEllipse(cx, 12, 5.4, 5.6, PAL.steel);
+        g.hline(cx - 4, 12, 9, '#0f0c12');
+        fx.hline(cx - 3, 12, 2, '#ffd647');
+        fx.hline(cx + 2, 12, 2, '#ffd647');
+        g.shadedEllipse(cx, 5, 2.8, 2.2, PAL.crimson);
+        g.line(23, 25, 23, 8, PAL.steel.h);
+        g.hline(21, 20, 5, PAL.gold.h);
+      }
+      g.applyOutline('#0a080c');
+      _companionPortraitCache[key] = { bg, g, fx, bgHex: bgColors[1] };
+    }
+    flushCachedSquarePortrait(canvasOrId, _companionPortraitCache[key], 28);
+  }
+
+  /* ------------------------------------------------------------------------
+     15. HUNTING MODE LIVE PIXEL-ART HERO SCOUT & RESOURCE NODES
+     ------------------------------------------------------------------------ */
+  const _huntingResCache = {};
+  function drawHuntingResourcePixel(ctx, x, y, ent, now) {
+    const typeKey = `${ent.resType || ''} ${ent.prof || ''} ${ent.name || ''} ${ent.icon || ''}`.toLowerCase();
+    const depleted = ent.cooldown > 0;
+    const f = depleted ? 0 : Math.floor((now || performance.now()) / 320) & 1;
+    const kind =
+      typeKey.includes('fish') || typeKey.includes('pez') || typeKey.includes('carpa') || typeKey.includes('pesca') || typeKey.includes('🐟')
+        ? 'fish'
+        : typeKey.includes('ore') || typeKey.includes('mineria') || typeKey.includes('mineral') || typeKey.includes('luminita') || typeKey.includes('cristal') || typeKey.includes('mena') || typeKey.includes('💎') || typeKey.includes('⛏')
+        ? 'ore'
+        : 'herb';
+    const key = `${kind}:${depleted ? 1 : 0}:${f}`;
+
+    if (!_huntingResCache[key]) {
+      const g = new PixelGrid(22, 22);
+      const fx = new PixelGrid(22, 22);
+      if (depleted) {
+        g.shadedEllipse(11, 15, 6, 3.2, PAL.stone);
+        g.hline(8, 13, 6, PAL.stone.d);
+      } else if (kind === 'ore') {
+        // Faceted Glowing Luminita & Gold Crystal Vein
+        g.shadedEllipse(11, 16, 7.2, 4.0, PAL.stone);
+        g.shadedTaper(11, 4, 1, 6, 11, PAL.luminita, true);
+        g.shadedTaper(6, 8, 1, 5, 8, PAL.luminita, true);
+        g.shadedTaper(16, 7, 1, 5, 9, PAL.ice, true);
+        fx.set(11, 5 + f, '#ffffff');
+        fx.set(16, 8 - f, '#70f2ff');
+      } else if (kind === 'fish') {
+        // Shimmering Arcane Koi Leaping Over Pixel Water Ripples
+        g.hline(4, 16, 14, PAL.luminita.m);
+        g.hline(6, 18, 10, PAL.ice.h);
+        g.shadedEllipse(11, 11 - f, 6.0, 3.4, PAL.ice);
+        g.shadedTaper(17, 9 - f, 4, 1, 5, PAL.luminita, true); // forked tail
+        g.shadedTaper(11, 7 - f, 1, 4, 3, PAL.gold, true);     // dorsal fin
+        fx.set(7, 10 - f, '#10141f');
+        fx.set(5, 14, '#ffffff');
+      } else {
+        // Glowing Silver-Emerald Moonblossom Herb Cluster
+        g.shadedLimb(11, 18, 6, 11, 1.5, PAL.emerald);
+        g.shadedLimb(11, 18, 16, 11, 1.5, PAL.emerald);
+        g.vline(11, 9, 10, PAL.emerald.l);
+        g.shadedEllipse(11, 8, 3.6, 3.2, PAL.luminita);
+        g.shadedEllipse(6, 10, 2.6, 2.4, PAL.emerald);
+        g.shadedEllipse(16, 10, 2.6, 2.4, PAL.emerald);
+        fx.set(11, 7 + f, '#ffffff');
+        fx.set(11, 8, '#9bfac2');
+      }
+      g.applyOutline('#0a080c');
+      _huntingResCache[key] = { g, fx };
+    }
+
+    const { g, fx } = _huntingResCache[key];
+    const scale = 2;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    g.flushToCanvas(ctx, Math.round(x - 11 * scale), Math.round(y - 12 * scale), scale);
+    fx.flushToCanvas(ctx, Math.round(x - 11 * scale), Math.round(y - 12 * scale), scale);
+    ctx.restore();
+  }
+
+  function drawHuntingHeroSprite(ctx, x, y, state, now, faceLeft) {
+    if (!ctx) return;
+    const loadout = resolveLoadout(state);
+    const f = Math.floor((now || performance.now()) / 240) & 3;
+    const g = new PixelGrid(65, 105);
+    const fx = new PixelGrid(65, 105);
+    drawPaperDollHero(g, fx, loadout, f, 'idle');
+    g.applyOutline('#0a080c');
+
+    const scale = 0.72;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(x, y);
+    // Subtle Golden Scout Camp Ring cleanly under Hero's boots
+    ctx.fillStyle = 'rgba(244, 208, 104, 0.24)';
+    ctx.strokeStyle = '#f4d068';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 19, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (faceLeft) ctx.scale(-1, 1);
+    const ox = Math.round(-32.5 * scale);
+    const oy = Math.round(-75 * scale);
+    g.flushToCanvas(ctx, ox, oy, scale);
+    fx.flushToCanvas(ctx, ox, oy, scale);
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------------
+     16. PROCEDURAL PIXEL-ART RPG ITEM ICONS (ALL 102 ARTIFACTS) — CACHED
+     14x14 crisp dark-fantasy sprites scaled 2x -> 28x28 (or 3x -> 42x42)
+     ------------------------------------------------------------------------ */
+  const _itemIconCache = {};
+
+  function pickItemIconRamp(item) {
+    const id = String((item && item.id) || '').toLowerCase();
+    const rarity = String((item && (item.rarity || item.rareza)) || 'common').toLowerCase();
+    if (id.includes('carmesi') || id.includes('sangre') || id.includes('furia') || id.includes('rubi')) return PAL.crimson;
+    if (id.includes('luminita') || id.includes('prisma') || id.includes('cuarzo') || id.includes('espejo') || id.includes('mana') || id.includes('estelar')) return PAL.luminita;
+    if (id.includes('imperial') || id.includes('helion') || id.includes('soberano') || id.includes('aethel') || id.includes('solar') || id.includes('oro')) return PAL.solar;
+    if (id.includes('ecos') || id.includes('bosque') || id.includes('druida') || id.includes('sylvaris') || id.includes('veneno') || id.includes('hierba')) return PAL.emerald;
+    if (id.includes('eclipse') || id.includes('sombra') || id.includes('vacio') || id.includes('ceniza')) return PAL.obsidian;
+    if (id.includes('bronce') || id.includes('forjador') || id.includes('korgan') || id.includes('vigia')) return PAL.bronze;
+    if (id.includes('cuero') || id.includes('iniciado') || id.includes('madera') || id.includes('pienso')) return PAL.leather;
+    if (id.includes('escarcha') || id.includes('hielo') || id.includes('mitril')) return PAL.ice;
+    if (rarity.includes('mythic') || rarity.includes('mitico')) return PAL.crimson;
+    if (rarity.includes('legend')) return PAL.gold;
+    if (rarity.includes('epic')) return PAL.violet;
+    if (rarity.includes('rare') || rarity.includes('raro')) return PAL.luminita;
+    return PAL.steel;
+  }
+
+  function getCachedItemIconGrids(item) {
+    const id = String((item && item.id) || 'default_item').toLowerCase();
+    if (_itemIconCache[id]) return _itemIconCache[id];
+    const g = new PixelGrid(14, 14);
+    const fx = new PixelGrid(14, 14);
+    const r = pickItemIconRamp(item);
+    const slot = String((item && item.slot) || '').toLowerCase();
+    const type = String((item && (item.type || item.category)) || '').toLowerCase();
+
+    if (slot === 'weapon' || id.includes('espada') || id.includes('mandoble') || id.includes('hacha') || id.includes('martillo') || id.includes('arco') || id.includes('baston') || id.includes('daga') || id.includes('lanza') || id.includes('tridente')) {
+      if (id.includes('hacha')) {
+        // Sharp Double-Crescent Battleaxe
+        g.line(2, 12, 10, 4, PAL.wood.m);
+        g.shadedTaper(10, 2, 2, 6, 4, r, true);
+        g.shadedTaper(6, 3, 2, 5, 4, r, true);
+        g.rect(7, 4, 3, 3, PAL.gold.l);
+        fx.set(12, 5, '#ffffff');
+      } else if (id.includes('martillo') || id.includes('maza')) {
+        g.line(3, 11, 9, 5, PAL.wood.m);
+        g.shadedCylinder(7, 2, 5, 4, r, true);
+        fx.set(9, 3, PAL.gold.h);
+      } else if (id.includes('arco')) {
+        for (let t = -4; t <= 4; t++) g.set(6 + Math.round(Math.cos((t / 4) * 1.4) * 3), 7 + t, PAL.wood.l);
+        g.vline(5, 3, 9, '#dce8f5');
+        g.hline(4, 7, 7, PAL.gold.l);
+        fx.set(11, 7, '#70f2ff');
+      } else if (id.includes('baston')) {
+        g.line(3, 11, 10, 4, PAL.wood.m);
+        g.shadedEllipse(10, 3, 2.4, 2.4, r);
+        fx.set(10, 3, '#ffffff');
+      } else if (id.includes('daga')) {
+        g.line(4, 10, 10, 4, r.h);
+        g.line(5, 10, 10, 5, r.m);
+        g.hline(3, 9, 3, PAL.gold.l);
+        fx.set(10, 4, '#ffffff');
+      } else if (id.includes('lanza') || id.includes('tridente')) {
+        g.line(2, 12, 10, 4, PAL.wood.l);
+        g.line(9, 4, 12, 1, r.h);
+        if (id.includes('tridente')) {
+          g.line(8, 3, 10, 1, r.l);
+          g.line(10, 5, 12, 3, r.l);
+        }
+        fx.set(12, 1, '#ffffff');
+      } else {
+        // Broadsword / Runeblade / Greatsword diagonal
+        g.line(4, 10, 12, 2, r.l);
+        g.line(5, 10, 12, 3, r.m);
+        g.line(3, 8, 6, 11, PAL.gold.h); // crossguard
+        g.line(2, 12, 4, 10, PAL.leather.m);
+        fx.set(12, 2, '#ffffff');
+      }
+    } else if (slot === 'shield' || id.includes('escudo') || id.includes('egida')) {
+      g.shadedTaper(7, 2, 10, 7, 7, r, true);
+      g.shadedTaper(7, 9, 7, 2, 4, r, false);
+      g.vline(7, 4, 6, PAL.gold.h);
+      g.hline(5, 6, 5, PAL.gold.h);
+    } else if (slot === 'helm' || id.includes('yelmo') || id.includes('corona') || id.includes('capucha')) {
+      if (id.includes('corona') || id.includes('diadema')) {
+        g.hline(3, 9, 9, PAL.gold.l);
+        g.vline(3, 5, 4, PAL.gold.h);
+        g.vline(7, 4, 5, PAL.gold.h);
+        g.vline(11, 5, 4, PAL.gold.h);
+        fx.set(7, 7, r.h);
+      } else {
+        g.shadedEllipse(7, 7, 4.6, 4.6, r);
+        g.hline(4, 7, 7, '#0d0910');
+        fx.hline(5, 7, 5, PAL.gold.h);
+      }
+    } else if (slot === 'armor' || id.includes('peto') || id.includes('coraza') || id.includes('toga')) {
+      g.shadedTaper(7, 2, 10, 7, 10, r, true);
+      g.hline(4, 2, 7, PAL.gold.l);
+      fx.rect(6, 5, 2, 2, PAL.gold.h);
+    } else if (slot === 'pauldrons' || id.includes('hombreras')) {
+      g.shadedEllipse(4, 7, 3.2, 3.0, r);
+      g.shadedEllipse(10, 7, 3.2, 3.0, r);
+      g.hline(3, 9, 9, PAL.gold.l);
+    } else if (slot === 'boots' || id.includes('botas') || id.includes('grebas')) {
+      g.shadedCylinder(3, 3, 3, 8, r, true);
+      g.rect(3, 10, 5, 2, r.d);
+      g.shadedCylinder(8, 3, 3, 8, r, true);
+      g.rect(8, 10, 5, 2, r.d);
+    } else if (slot === 'cuisses' || id.includes('quijotes')) {
+      g.shadedCylinder(3, 2, 4, 10, r, true);
+      g.shadedCylinder(7, 2, 4, 10, r, true);
+      g.hline(3, 2, 8, PAL.gold.l);
+    } else if (slot === 'cloak' || id.includes('capa')) {
+      g.shadedTaper(7, 2, 6, 11, 10, r, true);
+      g.hline(4, 2, 7, PAL.gold.h);
+    } else if (slot === 'bracers' || id.includes('brazales')) {
+      g.shadedCylinder(3, 4, 3, 7, r, true);
+      g.shadedCylinder(8, 4, 3, 7, r, true);
+    } else if (slot === 'belt' || id.includes('cinturon')) {
+      g.shadedCylinder(2, 5, 10, 4, r, true);
+      g.rect(6, 5, 3, 4, PAL.gold.h);
+    } else if (slot === 'ring' || id.includes('anillo') || id.includes('sello')) {
+      g.ellipse(7, 8, 4.2, 3.8, PAL.gold.l);
+      g.ellipse(7, 8, 2.2, 2.0, '#120d0c');
+      fx.rect(6, 3, 3, 3, r.h);
+    } else if (slot === 'amulet' || id.includes('amuleto') || id.includes('medallon')) {
+      g.line(4, 2, 7, 7, PAL.gold.l);
+      g.line(10, 2, 7, 7, PAL.gold.l);
+      g.shadedEllipse(7, 9, 3.2, 3.5, r);
+      fx.set(7, 8, '#ffffff');
+    } else if (type === 'chest' || id.includes('cofre')) {
+      g.shadedCylinder(2, 4, 10, 8, r, true);
+      g.hline(2, 7, 10, PAL.gold.l);
+      g.rect(6, 6, 2, 3, PAL.gold.h);
+    } else if (type === 'key' || id.includes('llave')) {
+      g.ellipse(5, 5, 2.6, 2.6, PAL.gold.h);
+      g.set(5, 5, '#120d0c');
+      g.line(7, 7, 12, 12, PAL.gold.l);
+      g.set(10, 12, PAL.gold.h);
+      g.set(11, 11, PAL.gold.h);
+    } else if (type === 'rune' || id.includes('runa')) {
+      g.shadedTaper(7, 2, 6, 9, 10, PAL.stone, true);
+      fx.vline(7, 4, 6, r.h);
+      fx.line(5, 6, 9, 4, r.h);
+      fx.line(5, 9, 9, 7, r.h);
+    } else if (id.includes('pergamino') || id.includes('tratado')) {
+      g.shadedCylinder(3, 3, 8, 8, PAL.gold, true);
+      g.hline(4, 5, 6, PAL.leather.d);
+      g.hline(4, 7, 6, PAL.leather.d);
+      g.hline(4, 9, 5, PAL.leather.d);
+      fx.rect(6, 9, 2, 2, '#e6483b'); // red wax seal
+    } else if (type === 'tool' || id.includes('pico') || id.includes('hoz') || id.includes('cana')) {
+      g.line(3, 11, 10, 4, PAL.wood.m);
+      g.line(6, 2, 12, 8, r.h);
+    } else if (type === 'consumable' || id.includes('pocion') || id.includes('elixir') || id.includes('frasco') || id.includes('bebida') || id.includes('pienso')) {
+      const potR = id.includes('mana') || id.includes('lunar') ? PAL.luminita : id.includes('furia') || id.includes('titan') ? PAL.gold : id.includes('veneno') || id.includes('sanacion') || id.includes('antidoto') ? PAL.emerald : PAL.crimson;
+      g.rect(6, 2, 3, 2, PAL.wood.l); // cork
+      g.rect(6, 4, 3, 2, PAL.steel.l);
+      g.shadedEllipse(7, 9, 4.2, 3.8, potR);
+      fx.set(5, 8, '#ffffff');
+    } else {
+      // Crystal / Shard / Reagent / Trophy
+      g.shadedTaper(7, 2, 2, 8, 5, r, true);
+      g.shadedTaper(7, 7, 8, 2, 5, r, false);
+      fx.set(6, 5, '#ffffff');
+    }
+
+    g.applyOutline('#0a080c');
+    const entry = { g, fx };
+    _itemIconCache[id] = entry;
+    return entry;
+  }
+
+  function drawPixelItemIcon(canvasOrId, item) {
+    const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+
+    const { g, fx } = getCachedItemIconGrids(item || { id: 'default' });
+    const scale = Math.max(1, Math.floor(Math.min(w / 14, h / 14)));
+    const ox = Math.floor((w - 14 * scale) / 2);
+    const oy = Math.floor((h - 14 * scale) / 2);
+    g.flushToCanvas(ctx, ox, oy, scale);
+    fx.flushToCanvas(ctx, ox, oy, scale);
+  }
+
   function hydratePixelPortraits(rootEl) {
     const scope = rootEl || document;
     if (!scope || !scope.querySelectorAll) return;
@@ -3150,6 +3682,24 @@ window.GDL_AVATAR = (function () {
       const wObj = (art.AI_WARRIORS || []).find((w) => w.id === wid) || { id: wid };
       drawAiWarriorPortrait(cv, wObj);
     });
+
+    scope.querySelectorAll('canvas[data-pixel-mount]').forEach((cv) => {
+      drawMountPortrait(cv, cv.getAttribute('data-pixel-mount'));
+    });
+
+    scope.querySelectorAll('canvas[data-pixel-pet]').forEach((cv) => {
+      drawPetPortrait(cv, cv.getAttribute('data-pixel-pet'));
+    });
+
+    scope.querySelectorAll('canvas[data-pixel-disciple]').forEach((cv) => {
+      drawDisciplePortrait(cv, cv.getAttribute('data-pixel-disciple'));
+    });
+
+    scope.querySelectorAll('canvas[data-pixel-item]').forEach((cv) => {
+      const iid = cv.getAttribute('data-pixel-item');
+      const it = (art.ARTIFACTS && art.ARTIFACTS[iid]) || { id: iid };
+      drawPixelItemIcon(cv, it);
+    });
   }
 
   const API = {
@@ -3166,8 +3716,14 @@ window.GDL_AVATAR = (function () {
     drawCombatCreaturePixel,
     drawCreaturePortrait,
     drawHuntingCreatureSprite,
+    drawHuntingResourcePixel,
+    drawHuntingHeroSprite,
     drawNpcPortrait,
     drawAiWarriorPortrait,
+    drawMountPortrait,
+    drawPetPortrait,
+    drawDisciplePortrait,
+    drawPixelItemIcon,
     hydratePixelPortraits,
     drawPixelBattleFx,
     drawHeroPortrait,

@@ -76,7 +76,11 @@ window.GDL_UI = (function () {
       const safeAlt = String(it.name || it.nombre || '').replace(/"/g, '&quot;');
       return `<img class="${imgClass}" src="${it.icono}" alt="${safeAlt}" />`;
     }
-    return it ? it.icon : fallbackEmoji || '📦';
+    if (it && it.id) {
+      const safeAlt = String(it.name || it.nombre || '').replace(/"/g, '&quot;');
+      return `<canvas class="${imgClass} pixel-art-canvas" width="28" height="28" data-pixel-item="${it.id}" aria-label="${safeAlt}"></canvas>`;
+    }
+    return fallbackEmoji || '📦';
   }
 
   function positionTooltip(tt, evt) {
@@ -356,6 +360,11 @@ window.GDL_UI = (function () {
         injEl.classList.add('hidden');
       }
     }
+
+    // Live procedural Pixel-Art Hero mini-portrait in Top HUD
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.drawHeroPortrait === 'function') {
+      window.GDL_AVATAR.drawHeroPortrait('hud-hero-mini-portrait', state);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -396,6 +405,7 @@ window.GDL_UI = (function () {
         const runeId = state.equipmentRunes && state.equipmentRunes[s.slot];
         const runeObj = runeId ? ART.ARTIFACTS[runeId] : null;
         const attrName = useInspectAttr ? `data-inspect-slot="${s.slot}"` : `data-combat-paperdoll-slot="${s.slot}"`;
+        const iconHtml = renderItemIconHtml(it, 'rg-icon-img', s.icon);
 
         return `
           <div class="ragdoll-slot skeuo-beveled-slot ${it ? 'equipped rarity-border-' + it.rarity : ''}" ${attrName} title="${
@@ -406,7 +416,7 @@ window.GDL_UI = (function () {
             : s.label + ' (Vacío)'
         }">
             ${runeObj ? `<span class="rg-rune-dot" title="${runeObj.name}">${runeObj.icon}</span>` : ''}
-            <span class="rg-icon">${it ? it.icon : s.icon}</span>
+            <span class="rg-icon">${iconHtml}</span>
             <span class="rg-label">${it ? it.name : s.label}</span>
             ${
               it && durObj
@@ -654,7 +664,7 @@ window.GDL_UI = (function () {
     if (leftSlotsEl) leftSlotsEl.innerHTML = buildSlotsHtml(leftSlots);
     if (rightSlotsEl) rightSlotsEl.innerHTML = buildSlotsHtml(rightSlots);
 
-    // Active Mount, Red Pet & Disciple Status Strip
+    // Active Mount, Red Pet & Disciple Status Strip with Mini Pixel Portraits
     const activeMountObj = ART.MOUNTS.find((m) => m.id === state.mounts.active);
     const activePetObj = ART.PETS.find((p) => p.id === state.pets.active);
     const activeDiscObj = ART.DISCIPLES.find((d) => d.id === (state.disciples && state.disciples.active));
@@ -663,23 +673,37 @@ window.GDL_UI = (function () {
     if (compStrip) {
       compStrip.innerHTML = `
         <span class="comp-chip skeuo-bronze-leather-plate" data-open-special="mounts" title="Montura Activa">
-          ${activeMountObj ? `${activeMountObj.icon} ${activeMountObj.name.split(' ')[0]}` : '🐎 Sin Montura'}
+          ${
+            activeMountObj
+              ? `<canvas class="comp-pixel-mini pixel-art-canvas" width="28" height="28" data-pixel-mount="${activeMountObj.id}" aria-label="${activeMountObj.name}"></canvas><span>${activeMountObj.name.split(' ')[0]}</span>`
+              : '🐎 Sin Montura'
+          }
         </span>
         <span class="comp-chip skeuo-bronze-leather-plate" data-open-special="mounts" title="Mascota Roja Activa (Saciada: ${
           (state.pets && state.pets.satiety) || 0
         })">
-          ${activePetObj ? `${activePetObj.icon} ${activePetObj.name.split(' ')[0]}` : '🦅 Sin Mascota'}
+          ${
+            activePetObj
+              ? `<canvas class="comp-pixel-mini pixel-art-canvas" width="28" height="28" data-pixel-pet="${activePetObj.id}" aria-label="${activePetObj.name}"></canvas><span>${activePetObj.name.split(' ')[0]}</span>`
+              : '🦅 Sin Mascota'
+          }
         </span>
         <span class="comp-chip skeuo-bronze-leather-plate" data-open-special="mounts" style="grid-column:1 / -1" title="Academia de Discípulos (Ученики)">
           ${
             activeDiscObj
-              ? `${activeDiscObj.icon} ${activeDiscObj.name} (Nv.${
+              ? `<canvas class="comp-pixel-mini pixel-art-canvas" width="28" height="28" data-pixel-disciple="${activeDiscObj.id}" aria-label="${activeDiscObj.name}"></canvas><span>${activeDiscObj.name} (Nv.${
                   (state.disciples && state.disciples.levels && state.disciples.levels[activeDiscObj.id]) || 1
-                })`
+                })</span>`
               : '🎓 Academia: Sin Discípulo Activo'
           }
         </span>
       `;
+    }
+
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.hydratePixelPortraits === 'function') {
+      if (leftSlotsEl) window.GDL_AVATAR.hydratePixelPortraits(leftSlotsEl);
+      if (rightSlotsEl) window.GDL_AVATAR.hydratePixelPortraits(rightSlotsEl);
+      if (compStrip) window.GDL_AVATAR.hydratePixelPortraits(compStrip);
     }
 
     // Attributes & Stat Allocation on Aged Leather Parchment
@@ -1004,6 +1028,11 @@ window.GDL_UI = (function () {
         </div>
       </div>
     `;
+
+    // Hydrate procedural pixel-art item icons in 10x6 Backpack Grid
+    if (window.GDL_AVATAR && typeof window.GDL_AVATAR.hydratePixelPortraits === 'function') {
+      window.GDL_AVATAR.hydratePixelPortraits(container);
+    }
 
     // Category filter click
     container.querySelectorAll('[data-bag-cat]').forEach((btn) => {

@@ -77,7 +77,7 @@ window.GDL_SPECIAL_MODALS = (function () {
 
         return `
           <div class="modal-shop-row rarity-border-${it.rarity}">
-            <div class="shop-item-icon">${it.icon}</div>
+            <canvas class="shop-item-icon pixel-art-canvas" width="42" height="42" data-pixel-item="${it.id}" aria-label="${it.name}"></canvas>
             <div class="shop-item-info">
               <div class="shop-item-title">${it.name}</div>
               <div class="shop-item-stats">${statBadges}</div>
@@ -408,7 +408,7 @@ window.GDL_SPECIAL_MODALS = (function () {
         .join(' • ');
       return `
         <div class="modal-shop-row rarity-border-${m.rarity}">
-          <div class="shop-item-icon">${m.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="48" height="48" data-pixel-mount="${m.id}" aria-label="${m.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${m.name} ${isActive ? '• [MONTADA]' : ''}</div>
             <div class="shop-item-stats">${statsStr} • Invocación Morok: ${m.summonHp} HP / +${m.summonDmg} Daño</div>
@@ -437,7 +437,7 @@ window.GDL_SPECIAL_MODALS = (function () {
 
       return `
         <div class="modal-shop-row rarity-border-${p.rarity}">
-          <div class="shop-item-icon">${p.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="48" height="48" data-pixel-pet="${p.id}" aria-label="${p.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${p.name} ${isActive ? '• [ACTIVA]' : ''}</div>
             <div class="shop-item-stats">+${p.bonusAtk} ATQ • +${p.bonusCrit}% CRÍT • Daño Asistencia: ${p.assistDmg} ${
@@ -471,7 +471,7 @@ window.GDL_SPECIAL_MODALS = (function () {
 
       return `
         <div class="modal-shop-row ${isAct ? 'rarity-border-legendary' : 'rarity-border-rare'}">
-          <div class="shop-item-icon">${d.icon}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="48" height="48" data-pixel-disciple="${d.id}" aria-label="${d.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${d.name} ${lvl > 0 ? `[Nivel ${lvl}]` : '[Sin Reclutar]'} ${
         isAct ? '• ★ EN GUARDIA' : ''
@@ -917,7 +917,7 @@ window.GDL_SPECIAL_MODALS = (function () {
       const defeated = state.world.pvpDefeated && state.world.pvpDefeated[w.id];
       return `
         <div class="modal-shop-row ${defeated ? 'rarity-border-uncommon' : 'rarity-border-rare'}">
-          <div class="shop-item-icon">${w.faction === 'khair' ? '🌋' : '☀️'}</div>
+          <canvas class="shop-item-icon pixel-art-canvas" width="44" height="44" data-pixel-ai="${w.id}" aria-label="${w.name}"></canvas>
           <div class="shop-item-info">
             <div class="shop-item-title">${w.name} [Nv.${w.level}] ${defeated ? '• ✓ Vencido' : ''}</div>
             <div class="shop-item-stats">Clan: ${w.clan} • ❤️ ${w.hp} HP • ⚔️ ${w.atk} ATQ • 🛡️ ${w.def} DEF</div>
@@ -1761,11 +1761,14 @@ window.GDL_SPECIAL_MODALS = (function () {
      20. ENDGAME VICTORY CINEMATIC (MALAKOR DEFEATED IN FRONTERA DE CENIZA)
      ------------------------------------------------------------------------ */
   function renderVictoryCinematicModal(state) {
-    openModalShell(
+    const body = openModalShell(
       `<span>☀️ TRIUNFO SUPREMO EN ASTERIA — EL AMANECER ETERNO</span>`,
       `
         <div class="npc-hd-hero-banner" style="background-image:url('${ART.LOCATION_IMAGES.frontera_ceniza}')">
           <div class="npc-hd-banner-overlay"></div>
+          <div class="victory-hero-frame">
+            <canvas id="gdl-victory-hero-canvas" class="pixel-art-canvas" width="132" height="210" style="width:100%;height:100%;display:block" aria-label="${state.hero.name}"></canvas>
+          </div>
           <div class="npc-hd-portrait-frame">
             <canvas class="pixel-art-canvas" width="132" height="132" data-pixel-npc="comandante_aurelius" aria-label="Comandante Aurelius"></canvas>
           </div>
@@ -1779,6 +1782,9 @@ window.GDL_SPECIAL_MODALS = (function () {
         </div>
       `
     );
+    if (body && window.GDL_AVATAR && typeof window.GDL_AVATAR.drawHeroAvatar === 'function') {
+      window.GDL_AVATAR.drawHeroAvatar('gdl-victory-hero-canvas', state, { pose: 'victory', compact: true });
+    }
   }
 
   return {
