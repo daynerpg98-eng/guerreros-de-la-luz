@@ -4112,28 +4112,54 @@ canvas.inv-icon-img {
 
 .hero-3d-studio-bar {
   margin-top: 6px;
-  padding: 6px;
-  background: rgba(16, 12, 14, 0.92);
-  border: 1px solid rgba(212, 168, 67, 0.55);
+  padding: 5px 6px;
+  background: linear-gradient(180deg, rgba(24, 18, 16, 0.94), rgba(12, 9, 10, 0.96));
+  border: 1px solid rgba(180, 138, 52, 0.55);
   border-radius: 5px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .hero-3d-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
   justify-content: center;
 }
 
-.hero-3d-status {
+.hero-3d-pill {
+  background: linear-gradient(180deg, #2b211b, #17110e);
+  color: #e6cfa0;
+  border: 1px solid rgba(180, 138, 52, 0.6);
+  border-radius: 4px;
+  padding: 3px 9px;
   font-size: 10px;
-  color: var(--gold-bright);
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hero-3d-pill:hover {
+  border-color: #f4d068;
+  color: #fff6dc;
+  background: linear-gradient(180deg, #3f2f22, #221811);
+}
+
+.hero-3d-pill.active {
+  background: linear-gradient(180deg, #6e4f16, #3d2a09);
+  border-color: #f4d068;
+  color: #fff8de;
+  box-shadow: 0 0 6px rgba(244, 208, 104, 0.35);
+}
+
+.hero-3d-status {
+  font-size: 9.5px;
+  color: #cbb078;
   text-align: center;
-  padding-top: 2px;
-  opacity: 0.9;
+  padding-top: 1px;
+  opacity: 0.88;
 }
 
 .pose-3d-btn.active {

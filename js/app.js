@@ -725,6 +725,9 @@ window.GDL_APP = (function () {
     if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
       window.GDL_AVATAR.triggerEquipFlash(it.rareza || it.rarity || 'comun');
     }
+    if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.playAnimation === 'function') {
+      window.GDL_HERO_3D.playAnimation('victory');
+    }
     UI.AudioFX.strike();
     CHAT.addSystemMessage(`⚔️ Equipaste ${it.name || it.nombre} en [${rawSlot}].`);
     saveState();
@@ -1052,6 +1055,9 @@ window.GDL_APP = (function () {
         window.GDL_COMBAT_CANVAS.stopBattleLoop();
       }
       state.world.currentLocation = dest.id;
+      if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.playAnimation === 'function') {
+        window.GDL_HERO_3D.playAnimation('walk');
+      }
       if (!state.world.visitedLocations.includes(dest.id)) {
         state.world.visitedLocations.push(dest.id);
       }
@@ -2953,6 +2959,9 @@ window.GDL_APP = (function () {
 
   function handleVictory(en, isPvp) {
     UI.AudioFX.fanfare();
+    if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.playAnimation === 'function') {
+      window.GDL_HERO_3D.playAnimation('victory');
+    }
     degradeEquipmentDurability(false);
 
     state.hero.copper += en.copper;

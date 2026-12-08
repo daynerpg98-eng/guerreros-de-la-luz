@@ -4282,6 +4282,7 @@ window.GDL_HERO_3D = (function () {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        fitCameraToModel();
         if (scene) renderer.render(scene, camera);
       } else if (renderBackend === 'canvas3d' && fallbackCanvas) {
         const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
@@ -5065,29 +5066,29 @@ window.GDL_HERO_3D = (function () {
         torchFill.position.set(-1.6, 1.3, 1.9);
         scene.add(torchFill);
 
-        const discGeo = new THREE.RingGeometry(0.52, 0.88, 36);
+        const discGeo = new THREE.RingGeometry(0.48, 0.62, 48);
         const discMat = new THREE.MeshBasicMaterial({
           color: 0xd4a843,
           transparent: true,
-          opacity: 0.48,
+          opacity: 0.28,
           side: THREE.DoubleSide
         });
         const disc = new THREE.Mesh(discGeo, discMat);
         disc.rotation.x = -Math.PI / 2;
-        disc.position.y = 0.01;
+        disc.position.y = 0.008;
         scene.add(disc);
 
         const innerDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(0.52, 32),
+          new THREE.CircleGeometry(0.48, 40),
           new THREE.MeshBasicMaterial({
-            color: 0x1e293b,
+            color: 0x09070c,
             transparent: true,
-            opacity: 0.35,
+            opacity: 0.52,
             side: THREE.DoubleSide
           })
         );
         innerDisc.rotation.x = -Math.PI / 2;
-        innerDisc.position.y = 0.005;
+        innerDisc.position.y = 0.004;
         scene.add(innerDisc);
 
         rootPivot = new THREE.Group();
@@ -5097,8 +5098,21 @@ window.GDL_HERO_3D = (function () {
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
         controls.enablePan = false;
-        controls.minDistance = 1.6;
-        controls.maxDistance = 6.5;
+        controls.minDistance = 1.8;
+        controls.maxDistance = 8.0;
+
+        // Short click (without orbit drag) performs a natural martial flourish!
+        let downX = 0;
+        let downY = 0;
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+          downX = e.clientX;
+          downY = e.clientY;
+        });
+        renderer.domElement.addEventListener('pointerup', (e) => {
+          if (stageMode === 'paperdoll' && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
+            playAnimation(activeAnimId === 'estocada' ? 'giro' : 'estocada');
+          }
+        });
       } catch (_webglErr) {
         webglFailed = true;
         renderer = null;
@@ -5113,17 +5127,8 @@ window.GDL_HERO_3D = (function () {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-
-    if (stageMode === 'combat') {
-      camera.position.set(0.2, 1.3, 3.85);
-      controls.enabled = false;
-      controls.target.set(0, 1.0, 0);
-    } else {
-      camera.position.set(0, 1.35, 3.55);
-      controls.enabled = true;
-      controls.target.set(0, 1.0, 0);
-    }
-    controls.update();
+    controls.enabled = stageMode !== 'combat';
+    fitCameraToModel();
 
     if (renderer.domElement.parentNode !== el) {
       el.innerHTML = '';
@@ -5132,7 +5137,144 @@ window.GDL_HERO_3D = (function () {
     return true;
   }
 
-  /* --- Articulated Procedural Motion (drives both Rigged PBR Knight & unrigged GLBs) --- */
+  /* --- Full-Body Auto-Framing Camera (ensures Head to Boots NEVER clip!) --- */
+  function fitCameraToModel() {
+    if (!camera || !controls || !THREE) return;
+    let modelH = 1.95;
+    let modelW = 0.95;
+    if (currentModel) {
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const sz = new THREE.Vector3();
+      box.getSize(sz);
+      if (sz.y > 0.1) {
+        modelH = sz.y;
+        modelW = Math.max(sz.x, sz.z, 0.7);
+      }
+    }
+    const vFov = (camera.fov * Math.PI) / 180;
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.45, camera.aspect));
+    const margin = stageMode === 'combat' ? 1.24 : 1.28;
+    const distV = (modelH * 0.5 * margin) / Math.tan(vFov / 2);
+    const distH = (modelW * 0.5 * margin) / Math.tan(hFov / 2);
+    const dist = Math.max(distV, distH, 3.2);
+    const targetY = modelH * 0.50;
+
+    if (stageMode === 'combat') {
+      camera.position.set(0.25, targetY + 0.12, dist * 1.05);
+    } else {
+      camera.position.set(0, targetY + 0.14, dist);
+    }
+    controls.target.set(0, targetY, 0);
+    controls.update();
+  }
+
+  /* --- GPU Vertex-Shader Living Deformation (Organic Breathing, Head Scan, Spine Sway & Cape Wind for ANY .GLB!) --- */
+  const livingUniforms = {
+    uLifeTime: { value: 0 },
+    uBreath: { value: 0 },
+    uSway: { value: 0 },
+    uLean: { value: 0 },
+    uTwist: { value: 0 },
+    uHeadTurn: { value: 0 },
+    uCapeWind: { value: 1.0 },
+    uMinY: { value: 0 },
+    uHeight: { value: 1.95 },
+    uCenterZ: { value: 0 }
+  };
+  let lifeClock = 0;
+  let nextIdleFlourishAt = 7.5;
+  let glbSkeletonBones = null;
+
+  function extractSkeletonRig(model) {
+    const bones = {};
+    if (!model || !model.traverse) return null;
+    let found = 0;
+    model.traverse((obj) => {
+      if (!obj.isBone) return;
+      const n = String(obj.name || '').toLowerCase();
+      if (!bones.hips && /hips|pelvis|root/.test(n)) { bones.hips = obj; found++; }
+      else if (!bones.spine && /spine2|chest|upperchest|spine1|spine/.test(n)) { bones.spine = obj; found++; }
+      else if (!bones.head && /head|neck/.test(n)) { bones.head = obj; found++; }
+      else if (!bones.leftArm && /left.*arm|arm.*l|l_upperarm|shoulder.*l/.test(n)) { bones.leftArm = obj; found++; }
+      else if (!bones.rightArm && /right.*arm|arm.*r|r_upperarm|shoulder.*r/.test(n)) { bones.rightArm = obj; found++; }
+    });
+    if (found === 0) return null;
+    Object.values(bones).forEach((b) => {
+      b.userData._baseRot = { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z };
+    });
+    return bones;
+  }
+
+  function attachLivingShader(model, localMinY, localHeight, localCenterZ) {
+    if (!model || !model.traverse) return;
+    livingUniforms.uMinY.value = localMinY;
+    livingUniforms.uHeight.value = Math.max(0.01, localHeight);
+    livingUniforms.uCenterZ.value = localCenterZ;
+
+    model.traverse((obj) => {
+      if (!obj.isMesh || obj.isSkinnedMesh) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((mat) => {
+        if (!mat || mat.userData._gdlLivingPatched) return;
+        mat.userData._gdlLivingPatched = true;
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uLifeTime = livingUniforms.uLifeTime;
+          shader.uniforms.uBreath = livingUniforms.uBreath;
+          shader.uniforms.uSway = livingUniforms.uSway;
+          shader.uniforms.uLean = livingUniforms.uLean;
+          shader.uniforms.uTwist = livingUniforms.uTwist;
+          shader.uniforms.uHeadTurn = livingUniforms.uHeadTurn;
+          shader.uniforms.uCapeWind = livingUniforms.uCapeWind;
+          shader.uniforms.uMinY = livingUniforms.uMinY;
+          shader.uniforms.uHeight = livingUniforms.uHeight;
+          shader.uniforms.uCenterZ = livingUniforms.uCenterZ;
+
+          shader.vertexShader =
+            `uniform float uLifeTime, uBreath, uSway, uLean, uTwist, uHeadTurn, uCapeWind, uMinY, uHeight, uCenterZ;\n` +
+            shader.vertexShader;
+
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            {
+              float h = clamp((position.y - uMinY) / max(0.001, uHeight), 0.0, 1.0);
+              // Keep boots firmly planted on the pedestal (zero foot-sliding!)
+              float bodyMask = smoothstep(0.10, 0.30, h);
+              float upperMask = smoothstep(0.42, 0.78, h);
+              float chestBell = exp(-pow((h - 0.66) / 0.14, 2.0));
+              float headMask = smoothstep(0.80, 0.90, h);
+
+              // 1. Organic ribcage breathing expansion + shoulder lift
+              transformed += normal * (uBreath * chestBell * uHeight * 0.014);
+              transformed.y += uBreath * upperMask * uHeight * 0.010;
+
+              // 2. Natural martial weight shift & subtle forward/backward lean
+              transformed.x += uSway * bodyMask * uHeight * 0.022;
+              transformed.z += uLean * bodyMask * uHeight * 0.095;
+
+              // 3. Organic spine twist + alive independent head look-around
+              float ang = uTwist * upperMask + uHeadTurn * headMask;
+              float cA = cos(ang);
+              float sA = sin(ang);
+              float rx = transformed.x * cA - transformed.z * sA;
+              float rz = transformed.x * sA + transformed.z * cA;
+              transformed.x = rx;
+              transformed.z = rz;
+
+              // 4. Gentle Gothic wind ripple on back cape / lower tabard cloth
+              float backCloth = smoothstep(uCenterZ - 0.02, uCenterZ - 0.18, position.z) * smoothstep(0.12, 0.28, h) * (1.0 - smoothstep(0.68, 0.84, h));
+              float wave = sin(uLifeTime * 2.9 - h * 7.5 + position.x * 4.0) * 0.018 * uCapeWind;
+              transformed.z += wave * backCloth * uHeight;
+              transformed.x += cos(uLifeTime * 2.1 - h * 5.0) * 0.010 * uCapeWind * backCloth * uHeight;
+            }`
+          );
+        };
+        mat.needsUpdate = true;
+      });
+    });
+  }
+
+  /* --- Articulated & Living Organic Motion (drives Rigged GLBs, Unrigged GLBs via GPU Shader, and PBR Knight) --- */
   function resetRigPose(rig) {
     if (!rig) return;
     rig.pelvis.position.set(0, 0.86, 0);
@@ -5151,33 +5293,58 @@ window.GDL_HERO_3D = (function () {
   function applyProceduralMotion(dt) {
     if (!rootPivot || !currentModel) return;
     animElapsed += dt;
+    lifeClock += dt;
     const t = animElapsed;
+    const lt = lifeClock;
     const baseYaw = stageMode === 'combat' ? Math.PI * 0.42 : 0;
     const rig = currentModel.userData && currentModel.userData.rig;
+
+    // Continuous organic living respiration & micro-life uniforms (always alive!)
+    const breathWave = Math.sin(lt * 2.15) * 0.72 + Math.sin(lt * 4.3) * 0.18;
+    const weightShift = Math.sin(lt * 0.78) * 0.85 + Math.sin(lt * 1.42) * 0.25;
+    const headScan = Math.sin(lt * 0.55) * 0.13 + Math.sin(lt * 1.18) * 0.04;
+
+    livingUniforms.uLifeTime.value = lt;
+    livingUniforms.uBreath.value = breathWave;
+    livingUniforms.uSway.value = weightShift;
+    livingUniforms.uLean.value = Math.sin(lt * 1.05) * 0.08;
+    livingUniforms.uTwist.value = Math.sin(lt * 0.72) * 0.075;
+    livingUniforms.uHeadTurn.value = headScan;
+    livingUniforms.uCapeWind.value = 1.0;
 
     rootPivot.position.set(0, 0, 0);
     rootPivot.rotation.set(0, baseYaw, 0);
     rootPivot.scale.set(1, 1, 1);
     resetRigPose(rig);
 
+    // Subtle autonomous martial readiness shift in Paper Doll idle so character feels truly alive!
+    if (activeAnimId === 'idle' && stageMode === 'paperdoll' && lt >= nextIdleFlourishAt) {
+      nextIdleFlourishAt = lt + 8.5 + (Math.sin(lt * 3.1) + 1) * 2.5;
+      livingUniforms.uTwist.value += 0.18;
+    }
+
     if (activeAnimId === 'idle') {
-      const breath = Math.sin(t * 2.2);
-      rootPivot.position.y = breath * 0.025;
-      rootPivot.rotation.y = baseYaw + Math.sin(t * 0.85) * 0.09;
+      rootPivot.rotation.y = baseYaw + weightShift * 0.055;
       if (rig) {
-        rig.torso.rotation.x = breath * 0.03;
-        rig.rightArm.rotation.x = -0.22 + breath * 0.07;
-        rig.rightArm.rotation.z = -0.10 - breath * 0.03;
-        rig.leftArm.rotation.x = -0.35 - breath * 0.05;
+        rig.pelvis.position.y = 0.86 + breathWave * 0.015;
+        rig.torso.rotation.x = breathWave * 0.038;
+        rig.torso.rotation.y = weightShift * 0.06;
+        rig.rightArm.rotation.x = -0.22 + breathWave * 0.08;
+        rig.rightArm.rotation.z = -0.10 - breathWave * 0.035;
+        rig.leftArm.rotation.x = -0.35 - breathWave * 0.05;
         rig.leftArm.rotation.z = 0.12;
-        rig.head.rotation.y = Math.sin(t * 0.7) * 0.12;
-        rig.cape.rotation.x = 0.08 + Math.sin(t * 2.8) * 0.07;
+        rig.head.rotation.y = headScan * 1.2;
+        rig.head.rotation.x = Math.sin(lt * 0.9) * 0.04;
+        rig.cape.rotation.x = 0.08 + Math.sin(lt * 2.6) * 0.08;
       }
     } else if (activeAnimId === 'walk') {
       const stride = Math.sin(t * 6.5);
-      rootPivot.position.y = Math.abs(stride) * 0.08;
-      rootPivot.rotation.z = stride * 0.04;
-      rootPivot.rotation.x = 0.06;
+      rootPivot.position.y = Math.abs(stride) * 0.065;
+      rootPivot.rotation.z = stride * 0.035;
+      livingUniforms.uLean.value = 0.28;
+      livingUniforms.uTwist.value = -stride * 0.18;
+      livingUniforms.uSway.value = stride * 1.1;
+      livingUniforms.uCapeWind.value = 2.2;
       if (rig) {
         rig.leftLeg.rotation.x = stride * 0.52;
         rig.rightLeg.rotation.x = -stride * 0.52;
@@ -5186,20 +5353,25 @@ window.GDL_HERO_3D = (function () {
         rig.torso.rotation.y = -stride * 0.14;
         rig.cape.rotation.x = 0.28 + Math.abs(stride) * 0.14;
       }
+      if (t > 2.2) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
     } else if (activeAnimId === 'estocada') {
       const p = Math.min(1, t / 0.72);
       const lunge = Math.sin(p * Math.PI);
+      const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
       if (stageMode === 'combat') {
         rootPivot.position.x = lunge * 0.92;
       } else {
-        rootPivot.position.z = lunge * 0.68;
+        rootPivot.position.z = lunge * 0.42;
       }
-      rootPivot.position.y = lunge * 0.05;
-      rootPivot.rotation.x = lunge * 0.18;
-      rootPivot.rotation.y = baseYaw - lunge * 0.28;
+      rootPivot.position.y = lunge * 0.04;
+      rootPivot.rotation.y = baseYaw - thrust * 0.26;
+      livingUniforms.uLean.value = thrust * 0.85;
+      livingUniforms.uTwist.value = -thrust * 0.48;
+      livingUniforms.uCapeWind.value = 2.8;
       if (rig) {
-        // Dramatic wind-up -> explosive forward sword thrust -> recovery
-        const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
         rig.torso.rotation.x = Math.max(0, thrust) * 0.32;
         rig.torso.rotation.y = -thrust * 0.45;
         rig.rightArm.rotation.x = -1.35 * Math.max(0, thrust) + (thrust < 0 ? 0.55 * -thrust : 0);
@@ -5219,9 +5391,12 @@ window.GDL_HERO_3D = (function () {
       const ease = p < 0.2 ? -p * 2.0 : (p - 0.2) / 0.8;
       const arc = Math.sin(p * Math.PI);
       rootPivot.rotation.y = baseYaw + ease * Math.PI * 2.0;
-      rootPivot.position.y = arc * 0.20;
+      rootPivot.position.y = arc * 0.16;
       if (stageMode === 'combat') rootPivot.position.x = arc * 0.72;
-      else rootPivot.position.z = arc * 0.28;
+      else rootPivot.position.z = arc * 0.22;
+      livingUniforms.uLean.value = arc * 0.45;
+      livingUniforms.uTwist.value = arc * 0.55;
+      livingUniforms.uCapeWind.value = 3.5;
       if (rig) {
         rig.torso.rotation.x = 0.18 * arc;
         rig.rightArm.rotation.z = -1.35 * arc;
@@ -5240,12 +5415,14 @@ window.GDL_HERO_3D = (function () {
       const knock = Math.sin(p * Math.PI);
       if (stageMode === 'combat') {
         rootPivot.position.x = -knock * 0.58;
-        rootPivot.rotation.z = knock * 0.36;
+        rootPivot.rotation.z = knock * 0.26;
       } else {
-        rootPivot.position.z = -knock * 0.58;
-        rootPivot.rotation.x = -knock * 0.48;
+        rootPivot.position.z = -knock * 0.42;
       }
-      rootPivot.position.y = knock * 0.16;
+      rootPivot.position.y = knock * 0.10;
+      livingUniforms.uLean.value = -knock * 1.1;
+      livingUniforms.uTwist.value = knock * 0.28;
+      livingUniforms.uCapeWind.value = 2.6;
       if (rig) {
         rig.torso.rotation.x = -0.42 * knock;
         rig.head.rotation.x = -0.35 * knock;
@@ -5263,8 +5440,11 @@ window.GDL_HERO_3D = (function () {
       }
     } else if (activeAnimId === 'victory') {
       const bounce = Math.abs(Math.sin(t * 3.8));
-      rootPivot.position.y = bounce * 0.11;
-      rootPivot.rotation.y = baseYaw + Math.sin(t * 1.9) * 0.35;
+      rootPivot.position.y = bounce * 0.07;
+      rootPivot.rotation.y = baseYaw + Math.sin(t * 1.9) * 0.25;
+      livingUniforms.uBreath.value = 1.1 + bounce * 0.6;
+      livingUniforms.uLean.value = -0.22;
+      livingUniforms.uCapeWind.value = 2.4;
       if (rig) {
         rig.torso.rotation.x = -0.10;
         rig.rightArm.rotation.x = -2.45 + Math.sin(t * 7.6) * 0.12;
@@ -5273,6 +5453,24 @@ window.GDL_HERO_3D = (function () {
         rig.leftArm.rotation.x = -0.52;
         rig.leftArm.rotation.z = 0.34;
         rig.cape.rotation.x = 0.25 + bounce * 0.22;
+      }
+      if (t > 2.4) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    }
+
+    // If a rigged external .GLB has real bones without an active clip, drive organic bone breathing & head scan too!
+    if (glbSkeletonBones && !activeAction) {
+      if (glbSkeletonBones.spine && glbSkeletonBones.spine.userData._baseRot) {
+        const br = glbSkeletonBones.spine.userData._baseRot;
+        glbSkeletonBones.spine.rotation.x = br.x + breathWave * 0.045 + livingUniforms.uLean.value * 0.25;
+        glbSkeletonBones.spine.rotation.y = br.y + livingUniforms.uTwist.value * 0.65;
+      }
+      if (glbSkeletonBones.head && glbSkeletonBones.head.userData._baseRot) {
+        const br = glbSkeletonBones.head.userData._baseRot;
+        glbSkeletonBones.head.rotation.y = br.y + headScan;
+        glbSkeletonBones.head.rotation.x = br.x + Math.sin(lt * 0.9) * 0.04;
       }
     }
   }
@@ -5341,6 +5539,7 @@ window.GDL_HERO_3D = (function () {
     }
     activeAction = null;
     isFallbackModel = fallbackFlag;
+    glbSkeletonBones = null;
 
     const model = gltf.scene || (gltf.scenes && gltf.scenes[0]) || gltf;
     if (!model) return;
@@ -5356,6 +5555,11 @@ window.GDL_HERO_3D = (function () {
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
 
+    if (!fallbackFlag) {
+      glbSkeletonBones = extractSkeletonRig(model);
+      attachLivingShader(model, box.min.y, size.y, center.z);
+    }
+
     rootPivot.add(model);
     currentModel = model;
     mixer = new THREE.AnimationMixer(model);
@@ -5367,13 +5571,13 @@ window.GDL_HERO_3D = (function () {
       });
     }
 
-    const animCount = (gltf.animations && gltf.animations.length) || 0;
     if (fallbackFlag) {
-      setStatus('🛡️ Guerrero 3D activo — Pulsa «📂 Cargar .GLB» 1 vez para guardar tu modelo permanentemente');
+      setStatus('✨ Guerrero 3D vivo — Pulsa «📂 .GLB» para cargar tu modelo');
     } else {
-      setStatus(`✅ ${label} cargado (${animCount} anim. internas) — Guardado en tu navegador`);
+      setStatus(`✨ ${label} vivo — Arrastra para rotar • Clic para atacar`);
     }
     playAnimation(activeAnimId);
+    fitCameraToModel();
     syncStageSize(true);
   }
 
