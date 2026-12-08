@@ -258,6 +258,7 @@
                     <img id="layer-weapon" class="paperdoll-layer" alt="Arma Principal" style="z-index: 9; display: none;" />
                     <img id="layer-shield" class="paperdoll-layer" alt="Escudo" style="z-index: 10; display: none;" />
                     <canvas id="gdl-hero-avatar-canvas" class="paperdoll-pixel-canvas pixel-art-canvas" width="260" height="420" title="Haz clic para probar animación de ataque" aria-label="Héroe Pixel-Art Procedural HD"></canvas>
+                    <div id="gdl-hero-3d-stage" class="hero-3d-stage hidden" data-testid="hero-3d-stage" aria-label="Visor 3D GLB del Personaje"></div>
                   </div>
                   <div class="paperdoll-pose-bar" id="paperdoll-pose-bar" role="group" aria-label="Animación del Héroe">
                     <button class="pose-btn active" data-hero-pose="idle" title="Postura de Guardia (4 cuadros)">🛡️ Guardia</button>
@@ -265,6 +266,24 @@
                     <button class="pose-btn" data-hero-pose="cast" title="Conjuro Arcano (4 cuadros)">🪄 Conjuro</button>
                     <button class="pose-btn" data-hero-pose="victory" title="Pose de Victoria (4 cuadros)">🏆 Victoria</button>
                     <button class="pose-btn pose-eye-btn" id="btn-toggle-hide-helm" title="Mostrar / Ocultar Yelmo visualmente (conserva estadísticas)">👁️</button>
+                    <button class="pose-btn pose-3d-btn" id="btn-toggle-hero-3d" title="Alternar entre Héroe Pixel-Art y tu Modelo 3D (.glb)">🧊 3D</button>
+                  </div>
+                  <div class="hero-3d-studio-bar hidden" id="hero-3d-studio-bar" data-testid="hero-3d-studio-bar">
+                    <div class="hero-3d-row">
+                      <button class="pose-btn active" data-hero-3d-model="model_a" title="20261209041336_bec04d8c.glb">🗿 Modelo A</button>
+                      <button class="pose-btn" data-hero-3d-model="model_b" title="20261209042329_f710477b.glb">🗿 Modelo B</button>
+                      <button class="pose-btn" id="btn-hero-3d-upload" title="Cargar archivo .GLB de personaje o animación desde tu PC">📂 Cargar .GLB</button>
+                      <input type="file" id="gdl-hero-3d-file-input" accept=".glb,.gltf" multiple style="display:none" />
+                    </div>
+                    <div class="hero-3d-row">
+                      <button class="pose-btn active" data-hero-3d-anim="idle">🛡️ Guardia</button>
+                      <button class="pose-btn" data-hero-3d-anim="estocada" title="low-lunging-strike-2.glb">⚔️ Estocada</button>
+                      <button class="pose-btn" data-hero-3d-anim="giro" title="charged-spinning-attack.glb">🌀 Giro</button>
+                      <button class="pose-btn" data-hero-3d-anim="derribo" title="hit-and-thrown-backward.glb">💥 Derribo</button>
+                      <button class="pose-btn" data-hero-3d-anim="walk">🚶 Caminar</button>
+                      <button class="pose-btn" data-hero-3d-anim="victory">🏆 Victoria</button>
+                    </div>
+                    <div class="hero-3d-status" id="hero-3d-status">🧊 Motor 3D GLB listo — Arrastra tus .glb o pulsa Cargar</div>
                   </div>
                 </div>
                 <div class="ragdoll-col" id="ragdoll-right-slots"></div>

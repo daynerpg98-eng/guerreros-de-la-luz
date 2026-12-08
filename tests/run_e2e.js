@@ -1916,6 +1916,59 @@ registerTest('Tier 1', 'F22', 'T1-F22-6', 'Biblioteca de Faeo modal renders inte
   assert.ok(crCanvases[27].getContext('2d').ops.length > 20, 'Biblioteca Malakor boss portrait must be hydrated');
 });
 
+// --- F23: 3D GLB Character Model & Movement Studio Integration (window.GDL_HERO_3D) ---
+registerTest('Tier 1', 'F23', 'T1-F23-1', 'GDL_HERO_3D exposes the user GLB character models and all 3 movement animation clips', () => {
+  const env = createGameEnv();
+  const h3d = env.window.GDL_HERO_3D;
+  assert.ok(h3d, 'window.GDL_HERO_3D must be registered');
+  assert.strictEqual(h3d.MODELS.model_a.file, '20261209041336_bec04d8c.glb');
+  assert.strictEqual(h3d.MODELS.model_b.file, '20261209042329_f710477b.glb');
+  assert.strictEqual(h3d.ANIMATIONS.estocada.file, 'low-lunging-strike-2.glb');
+  assert.strictEqual(h3d.ANIMATIONS.giro.file, 'charged-spinning-attack.glb');
+  assert.strictEqual(h3d.ANIMATIONS.derribo.file, 'hit-and-thrown-backward.glb');
+});
+
+registerTest('Tier 1', 'F23', 'T1-F23-2', 'Toggling 3D GLB mode reveals #gdl-hero-3d-stage and #hero-3d-studio-bar and persists renderMode', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  const state = getState(env);
+  const stage3d = env.document.getElementById('gdl-hero-3d-stage');
+  const studioBar = env.document.getElementById('hero-3d-studio-bar');
+  assert.ok(stage3d && studioBar, 'DOM must contain #gdl-hero-3d-stage and #hero-3d-studio-bar');
+  assert.ok(stage3d.classList.contains('hidden'), '3D stage starts hidden in 2D default mode');
+
+  actions.setHeroAppearance('renderMode', '3d');
+  assert.strictEqual(state.hero.appearance.renderMode, '3d');
+  assert.ok(!stage3d.classList.contains('hidden'), '3D stage must become visible when renderMode is 3d');
+  assert.ok(!studioBar.classList.contains('hidden'), '3D Studio bar must become visible when renderMode is 3d');
+
+  actions.setHeroAppearance('model3dId', 'model_b');
+  assert.strictEqual(state.hero.appearance.model3dId, 'model_b');
+
+  ['idle', 'estocada', 'giro', 'derribo', 'walk', 'victory'].forEach((anim) => {
+    assert.strictEqual(env.window.GDL_HERO_3D.playAnimation(anim), anim);
+  });
+
+  actions.setHeroAppearance('renderMode', '2d');
+  assert.ok(stage3d.classList.contains('hidden'), '3D stage must hide cleanly when returning to 2D Pixel-Art mode');
+});
+
+registerTest('Tier 1', 'F23', 'T1-F23-3', 'Combat actions trigger matching 3D GLB movement clips (estocada/giro/derribo) when 3D mode is active', () => {
+  const env = createGameEnv();
+  const actions = getActions(env);
+  actions.setHeroAppearance('renderMode', '3d');
+  actions.startCombat('lobo_alba');
+
+  env.window.GDL_COMBAT_CANVAS.triggerCombatEffect('slash', '-40', 'enemy', false);
+  assert.strictEqual(env.window.GDL_HERO_3D.getActiveAnimationId(), 'estocada');
+
+  env.window.GDL_COMBAT_CANVAS.triggerCombatEffect('super', '-120', 'enemy', true);
+  assert.strictEqual(env.window.GDL_HERO_3D.getActiveAnimationId(), 'giro');
+
+  actions.fleeCombat();
+  actions.setHeroAppearance('renderMode', '2d');
+});
+
 /* ==========================================================================
    TIER 2 — BOUNDARY & CORNER CASES (17 Features x 5 Tests = 85 Tests)
    ========================================================================== */

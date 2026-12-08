@@ -4011,3 +4011,517 @@ window.GDL_AVATAR = (function () {
   window.GDL_PIXEL_ART = API;
   return API;
 })();
+
+/* ============================================================================
+   GUERREROS DE LA LUZ — 3D GLB CHARACTER & MOVEMENT ENGINE (window.GDL_HERO_3D)
+   Integrates the player's custom 3D .glb character models & external animation
+   clips (charged-spinning-attack.glb, low-lunging-strike-2.glb,
+   hit-and-thrown-backward.glb) with Three.js + GLTFLoader + OrbitControls +
+   AnimationMixer + smooth procedural fallback movements.
+   ============================================================================ */
+window.GDL_HERO_3D = (function () {
+  'use strict';
+
+  const RELEASE_BASE =
+    'https://github.com/daynerpg98-eng/guerreros-de-la-luz/releases/download/modelos-3d/';
+
+  const MODELS = {
+    model_a: {
+      id: 'model_a',
+      label: 'Guerrero 3D (Modelo A)',
+      file: '20261209041336_bec04d8c.glb',
+      preview: '612702c9-0463-44ee-8c5b-8d32ff1f2e65.webp'
+    },
+    model_b: {
+      id: 'model_b',
+      label: 'Guerrero 3D (Modelo B)',
+      file: '20261209042329_f710477b.glb',
+      preview: 'e5483bc2-527d-4cc7-be52-61ac9b94f181.webp'
+    }
+  };
+
+  const ANIMATIONS = {
+    idle:     { id: 'idle',     label: 'Guardia',         file: null,                          loop: true },
+    estocada: { id: 'estocada', label: 'Estocada Baja',   file: 'low-lunging-strike-2.glb',    loop: false },
+    giro:     { id: 'giro',     label: 'Giro Cargado',    file: 'charged-spinning-attack.glb', loop: false },
+    derribo:  { id: 'derribo',  label: 'Impacto/Derribo', file: 'hit-and-thrown-backward.glb', loop: false },
+    walk:     { id: 'walk',     label: 'Caminar',         file: null,                          loop: true },
+    victory:  { id: 'victory',  label: 'Victoria',        file: null,                          loop: true }
+  };
+
+  let THREE = null;
+  let GLTFLoader = null;
+  let OrbitControls = null;
+  let threeReadyPromise = null;
+
+  let containerEl = null;
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let controls = null;
+  let rootPivot = null;
+  let currentModel = null;
+  let mixer = null;
+  let activeAction = null;
+  let rafId = null;
+  let lastTime = 0;
+
+  let activeModelId = 'model_a';
+  let activeAnimId = 'idle';
+  let animElapsed = 0;
+  let isActive = false;
+  let loadedClips = {}; // animId -> THREE.AnimationClip
+  let hasEmbeddedClips = false;
+
+  function setStatus(msg) {
+    const el = document.getElementById('hero-3d-status');
+    if (el) el.textContent = msg;
+  }
+
+  function getCandidateUrls(filename) {
+    if (!filename) return [];
+    const safe = encodeURIComponent(filename);
+    const urls = [`assets/models/${safe}`];
+    if (typeof window !== 'undefined' && window.location && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(window.location.href)) {
+      urls.push(`/api/release-model/${safe}`);
+    }
+    urls.push(`${RELEASE_BASE}${safe}`);
+    return urls;
+  }
+
+  function loadThreeModules() {
+    if (threeReadyPromise) return threeReadyPromise;
+    if (typeof window === 'undefined' || !window.WebGLRenderingContext) {
+      return Promise.reject(new Error('WebGL no disponible en este entorno'));
+    }
+    const dynImport = new Function('u', 'return import(u)');
+    threeReadyPromise = Promise.all([
+      dynImport('https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js'),
+      dynImport('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js'),
+      dynImport('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js')
+    ]).then(([t, gltfMod, orbitMod]) => {
+      THREE = t;
+      GLTFLoader = gltfMod.GLTFLoader;
+      OrbitControls = orbitMod.OrbitControls;
+      return true;
+    });
+    return threeReadyPromise;
+  }
+
+  function ensureScene(el) {
+    if (!THREE || !el) return false;
+    containerEl = el;
+    if (renderer && renderer.domElement && renderer.domElement.parentNode === el) {
+      return true;
+    }
+
+    el.innerHTML = '';
+    const w = el.clientWidth || 260;
+    const h = el.clientHeight || 420;
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
+    camera.position.set(0, 1.35, 3.6);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setSize(w, h);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    el.appendChild(renderer.domElement);
+
+    // Gothic Cathedral Warm Torch + Cool Arcane Rim Lighting
+    const hemi = new THREE.HemisphereLight(0xffe8c2, 0x1b1526, 1.35);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffcf7a, 2.2);
+    keyLight.position.set(2.4, 4.2, 3.0);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x61d7ff, 1.4);
+    rimLight.position.set(-2.8, 2.6, -2.5);
+    scene.add(rimLight);
+
+    const torchFill = new THREE.PointLight(0xff7722, 1.2, 8);
+    torchFill.position.set(-1.6, 1.2, 1.8);
+    scene.add(torchFill);
+
+    // Runic Pedestal Disc
+    const discGeo = new THREE.RingGeometry(0.52, 0.88, 32);
+    const discMat = new THREE.MeshBasicMaterial({
+      color: 0xd4a843,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide
+    });
+    const disc = new THREE.Mesh(discGeo, discMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.01;
+    scene.add(disc);
+
+    rootPivot = new THREE.Group();
+    scene.add(rootPivot);
+
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.minDistance = 1.6;
+    controls.maxDistance = 6.5;
+    controls.target.set(0, 1.0, 0);
+    controls.update();
+
+    return true;
+  }
+
+  function applyProceduralMotion(dt) {
+    if (!rootPivot || !currentModel) return;
+    animElapsed += dt;
+    const t = animElapsed;
+
+    // Reset base transforms before applying procedural layer
+    rootPivot.position.set(0, 0, 0);
+    rootPivot.rotation.set(0, 0, 0);
+    rootPivot.scale.set(1, 1, 1);
+
+    if (activeAnimId === 'idle') {
+      rootPivot.position.y = Math.sin(t * 2.2) * 0.03;
+      rootPivot.rotation.y = Math.sin(t * 0.9) * 0.14;
+    } else if (activeAnimId === 'walk') {
+      rootPivot.position.y = Math.abs(Math.sin(t * 6.5)) * 0.085;
+      rootPivot.rotation.z = Math.sin(t * 6.5) * 0.05;
+      rootPivot.rotation.x = 0.08;
+    } else if (activeAnimId === 'estocada') {
+      const p = Math.min(1, t / 0.72);
+      const lunge = Math.sin(p * Math.PI);
+      rootPivot.position.z = lunge * 0.65;
+      rootPivot.position.y = Math.sin(p * Math.PI) * 0.06;
+      rootPivot.rotation.x = lunge * 0.28;
+      rootPivot.rotation.y = -lunge * 0.35;
+      if (p >= 1) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    } else if (activeAnimId === 'giro') {
+      const p = Math.min(1, t / 0.95);
+      const ease = p < 0.2 ? -p * 2.0 : (p - 0.2) / 0.8;
+      rootPivot.rotation.y = ease * Math.PI * 2.0;
+      rootPivot.position.y = Math.sin(p * Math.PI) * 0.18;
+      rootPivot.position.z = Math.sin(p * Math.PI) * 0.28;
+      if (p >= 1) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    } else if (activeAnimId === 'derribo') {
+      const p = Math.min(1, t / 0.85);
+      const knock = Math.sin(p * Math.PI);
+      rootPivot.position.z = -knock * 0.55;
+      rootPivot.position.y = knock * 0.16;
+      rootPivot.rotation.x = -knock * 0.52;
+      if (p >= 1) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    } else if (activeAnimId === 'victory') {
+      rootPivot.position.y = Math.abs(Math.sin(t * 3.8)) * 0.12;
+      rootPivot.rotation.y = Math.sin(t * 2.0) * 0.45;
+    }
+  }
+
+  function startRenderLoop() {
+    if (rafId || typeof requestAnimationFrame !== 'function') return;
+    lastTime = performance.now();
+    function tick(now) {
+      if (!isActive) {
+        rafId = null;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (mixer) {
+        mixer.update(dt);
+      }
+      if (!activeAction) {
+        applyProceduralMotion(dt);
+      } else if (rootPivot) {
+        rootPivot.position.set(0, 0, 0);
+        rootPivot.rotation.set(0, 0, 0);
+      }
+
+      if (controls) controls.update();
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopRenderLoop() {
+    if (rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+  }
+
+  function mountLoadedGltf(gltf, label) {
+    if (!THREE || !rootPivot) return;
+    if (currentModel) {
+      rootPivot.remove(currentModel);
+    }
+    if (mixer) {
+      mixer.stopAllAction();
+      mixer = null;
+    }
+    activeAction = null;
+
+    const model = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+    if (!model) return;
+
+    // Auto-scale and center model cleanly on the Gothic pedestal (height ~1.95 units)
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const scale = 1.95 / maxDim;
+    model.scale.setScalar(scale);
+    model.position.set(
+      -center.x * scale,
+      -box.min.y * scale,
+      -center.z * scale
+    );
+
+    rootPivot.add(model);
+    currentModel = model;
+    mixer = new THREE.AnimationMixer(model);
+
+    hasEmbeddedClips = Array.isArray(gltf.animations) && gltf.animations.length > 0;
+    if (hasEmbeddedClips) {
+      gltf.animations.forEach((clip, idx) => {
+        const key = idx === 0 ? 'idle' : String(clip.name || `clip_${idx}`).toLowerCase();
+        loadedClips[key] = clip;
+      });
+    }
+
+    const animCount = (gltf.animations && gltf.animations.length) || 0;
+    setStatus(`✅ ${label} listo (${animCount} anim. internas) — Arrastra para rotar 360°`);
+    playAnimation(activeAnimId);
+  }
+
+  function fetchGlbFromCandidates(urls, onProgress) {
+    const loader = new GLTFLoader();
+    let idx = 0;
+    return new Promise((resolve, reject) => {
+      function next(lastErr) {
+        if (idx >= urls.length) {
+          reject(lastErr || new Error('No se pudo descargar el archivo .glb'));
+          return;
+        }
+        const url = urls[idx++];
+        loader.load(
+          url,
+          (gltf) => resolve(gltf),
+          (xhr) => {
+            if (onProgress && xhr && xhr.total) {
+              onProgress(Math.round((xhr.loaded / xhr.total) * 100));
+            }
+          },
+          (err) => next(err)
+        );
+      }
+      next();
+    });
+  }
+
+  async function loadModelById(modelId) {
+    const entry = MODELS[modelId] || MODELS.model_a;
+    activeModelId = entry.id;
+
+    if (!isActive || !containerEl) return false;
+    setStatus(`⏳ Cargando ${entry.label} (${entry.file})...`);
+
+    try {
+      await loadThreeModules();
+      ensureScene(containerEl);
+      startRenderLoop();
+      const gltf = await fetchGlbFromCandidates(getCandidateUrls(entry.file), (pct) => {
+        setStatus(`⏳ Cargando ${entry.label}: ${pct}%`);
+      });
+      mountLoadedGltf(gltf, entry.label);
+      preloadExternalAnimations();
+      return true;
+    } catch (_err) {
+      setStatus(`📂 Pulsa «Cargar .GLB» o arrastra ${entry.file} sobre el visor 3D`);
+      if (containerEl && !currentModel) {
+        containerEl.innerHTML = `
+          <div class="hero-3d-drop-prompt">
+            <div class="hero-3d-drop-icon">🧊</div>
+            <strong>Visor 3D GLB Activo</strong>
+            <small>Arrastra aquí tu archivo <code>${entry.file}</code> o pulsa <b>📂 Cargar .GLB</b> (y tus clips de movimiento) para probarlo al instante a 60fps.</small>
+          </div>
+        `;
+      }
+      return false;
+    }
+  }
+
+  async function preloadExternalAnimations() {
+    if (!GLTFLoader) return;
+    const keys = ['estocada', 'giro', 'derribo'];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (loadedClips[k]) continue;
+      const anim = ANIMATIONS[k];
+      if (!anim || !anim.file) continue;
+      try {
+        const gltf = await fetchGlbFromCandidates(getCandidateUrls(anim.file));
+        if (gltf && gltf.animations && gltf.animations.length > 0) {
+          loadedClips[k] = gltf.animations[0];
+        }
+      } catch (_ignore) {
+        // Procedural motion fallback remains active automatically
+      }
+    }
+  }
+
+  async function loadLocalFiles(fileList) {
+    if (!fileList || !fileList.length) return false;
+    try {
+      await loadThreeModules();
+      const stageEl = containerEl || document.getElementById('gdl-hero-3d-stage');
+      if (!stageEl) return false;
+      ensureScene(stageEl);
+      startRenderLoop();
+
+      const loader = new GLTFLoader();
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        const lower = String(file.name || '').toLowerCase();
+        const url = URL.createObjectURL(file);
+        try {
+          const gltf = await new Promise((res, rej) => loader.load(url, res, undefined, rej));
+          let hasMesh = false;
+          if (gltf.scene) {
+            gltf.scene.traverse((obj) => {
+              if (obj.isMesh || obj.isSkinnedMesh) hasMesh = true;
+            });
+          }
+          const isAnimFile =
+            lower.includes('spinning') ||
+            lower.includes('lunging') ||
+            lower.includes('thrown') ||
+            lower.includes('attack') ||
+            lower.includes('strike') ||
+            lower.includes('walk') ||
+            lower.includes('idle') ||
+            (!hasMesh && gltf.animations && gltf.animations.length > 0);
+
+          if (isAnimFile && gltf.animations && gltf.animations.length > 0 && currentModel) {
+            const animKey = lower.includes('spinning')
+              ? 'giro'
+              : lower.includes('lunging')
+              ? 'estocada'
+              : lower.includes('thrown') || lower.includes('hit')
+              ? 'derribo'
+              : lower.includes('walk')
+              ? 'walk'
+              : 'estocada';
+            loadedClips[animKey] = gltf.animations[0];
+            setStatus(`🎬 Animación cargada: ${file.name} → [${ANIMATIONS[animKey].label}]`);
+            playAnimation(animKey);
+          } else {
+            mountLoadedGltf(gltf, file.name);
+          }
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+      return true;
+    } catch (err) {
+      setStatus(`⚠️ Error al leer .GLB: ${err && err.message ? err.message : 'formato inválido'}`);
+      return false;
+    }
+  }
+
+  function playAnimation(animId) {
+    const spec = ANIMATIONS[animId] || ANIMATIONS.idle;
+    activeAnimId = spec.id;
+    animElapsed = 0;
+
+    // Highlight active movement pill in UI
+    const bar = document.getElementById('hero-3d-studio-bar');
+    if (bar && bar.querySelectorAll) {
+      bar.querySelectorAll('[data-hero-3d-anim]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-hero-3d-anim') === activeAnimId);
+      });
+    }
+
+    if (mixer && THREE && loadedClips[activeAnimId]) {
+      const nextAct = mixer.clipAction(loadedClips[activeAnimId]);
+      nextAct.reset();
+      nextAct.setLoop(spec.loop ? THREE.LoopRepeat : THREE.LoopOnce, spec.loop ? Infinity : 1);
+      nextAct.clampWhenFinished = !spec.loop;
+      if (activeAction && activeAction !== nextAct) {
+        activeAction.crossFadeTo(nextAct, 0.2, false);
+      }
+      nextAct.play();
+      activeAction = nextAct;
+      setStatus(`🎬 Movimiento 3D: ${spec.label} (Esqueleto GLB)`);
+    } else {
+      if (activeAction) {
+        activeAction.stop();
+        activeAction = null;
+      }
+      if (currentModel) {
+        setStatus(`🎬 Movimiento 3D: ${spec.label}`);
+      }
+    }
+    return activeAnimId;
+  }
+
+  function activate(stageEl, modelId) {
+    isActive = true;
+    containerEl = stageEl || document.getElementById('gdl-hero-3d-stage');
+    if (modelId && MODELS[modelId]) activeModelId = modelId;
+    if (containerEl) {
+      containerEl.classList.remove('hidden');
+    }
+    if (!currentModel && typeof window !== 'undefined' && window.WebGLRenderingContext) {
+      loadModelById(activeModelId);
+    } else if (currentModel) {
+      startRenderLoop();
+    }
+    return true;
+  }
+
+  function deactivate() {
+    isActive = false;
+    stopRenderLoop();
+    if (containerEl) {
+      containerEl.classList.add('hidden');
+    }
+  }
+
+  return {
+    RELEASE_BASE,
+    MODELS,
+    ANIMATIONS,
+    activate,
+    deactivate,
+    loadModelById,
+    loadLocalFiles,
+    playAnimation,
+    getActiveModelId: () => activeModelId,
+    getActiveAnimationId: () => activeAnimId,
+    isActive: () => isActive
+  };
+})();
+

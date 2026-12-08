@@ -932,7 +932,7 @@ window.GDL_APP = (function () {
           hideHelm: false
         };
       }
-      if (!['skin', 'hair', 'eyes', 'facial', 'body', 'hairstyle', 'hideHelm'].includes(key)) return false;
+      if (!['skin', 'hair', 'eyes', 'facial', 'body', 'hairstyle', 'hideHelm', 'renderMode', 'model3dId'].includes(key)) return false;
       state.hero.appearance[key] = key === 'hideHelm' ? Boolean(val) : String(val);
       if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
         window.GDL_AVATAR.triggerEquipFlash('raro');

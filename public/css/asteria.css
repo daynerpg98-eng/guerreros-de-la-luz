@@ -4050,3 +4050,79 @@ canvas.inv-icon-img {
   line-height: 1.2;
 }
 
+/* ==========================================================================
+   3D GLB CHARACTER STAGE & MOVEMENT STUDIO BAR
+   ========================================================================== */
+.hero-3d-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: radial-gradient(circle at 50% 42%, rgba(36, 26, 46, 0.92), rgba(10, 8, 12, 0.98));
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-3d-stage.hidden,
+.hero-3d-studio-bar.hidden {
+  display: none !important;
+}
+
+.hero-3d-stage.drag-over {
+  outline: 2px dashed var(--gold-bright);
+  outline-offset: -4px;
+  background: radial-gradient(circle at 50% 42%, rgba(72, 54, 24, 0.92), rgba(14, 10, 12, 0.98));
+}
+
+.hero-3d-drop-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 14px;
+  text-align: center;
+  color: var(--gold-bright);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.hero-3d-drop-icon {
+  font-size: 32px;
+  filter: drop-shadow(0 0 8px rgba(212, 168, 67, 0.65));
+}
+
+.hero-3d-studio-bar {
+  margin-top: 6px;
+  padding: 6px;
+  background: rgba(16, 12, 14, 0.92);
+  border: 1px solid rgba(212, 168, 67, 0.55);
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hero-3d-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+
+.hero-3d-status {
+  font-size: 10px;
+  color: var(--gold-bright);
+  text-align: center;
+  padding-top: 2px;
+  opacity: 0.9;
+}
+
+.pose-3d-btn.active {
+  background: linear-gradient(180deg, #3c6999, #1d3959) !important;
+  border-color: #61e4ff !important;
+  color: #ffffff !important;
+}
+
+

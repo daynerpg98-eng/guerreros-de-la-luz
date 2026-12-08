@@ -111,9 +111,15 @@ window.GDL_COMBAT_CANVAS = (function () {
       heroLungeOffset = 78;
       enemyHitShake = 16;
       lastHeroStrikeAt = now;
+      if (window.GDL_HERO_3D && window.GDL_HERO_3D.isActive && window.GDL_HERO_3D.isActive()) {
+        window.GDL_HERO_3D.playAnimation(type === 'super' ? 'giro' : 'estocada');
+      }
     } else {
       enemyLungeOffset = -128;
       heroHitShake = 16;
+      if (window.GDL_HERO_3D && window.GDL_HERO_3D.isActive && window.GDL_HERO_3D.isActive()) {
+        window.GDL_HERO_3D.playAnimation('derribo');
+      }
     }
   }
 

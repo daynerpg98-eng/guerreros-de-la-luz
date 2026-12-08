@@ -515,6 +515,71 @@ window.GDL_UI = (function () {
       };
     }
 
+    // 3D GLB Hero Model & Movement Studio Controls (window.GDL_HERO_3D)
+    const is3dMode = curApp.renderMode === '3d';
+    const active3dModel = curApp.model3dId || 'model_a';
+    const toggle3dBtn = document.getElementById('btn-toggle-hero-3d');
+    const stage3dEl = document.getElementById('gdl-hero-3d-stage');
+    const studio3dBar = document.getElementById('hero-3d-studio-bar');
+    if (toggle3dBtn) {
+      toggle3dBtn.classList.toggle('active', is3dMode);
+      toggle3dBtn.onclick = () => {
+        if (actions.setHeroAppearance) {
+          actions.setHeroAppearance('renderMode', is3dMode ? '2d' : '3d');
+        }
+      };
+    }
+    if (stage3dEl && studio3dBar && window.GDL_HERO_3D) {
+      studio3dBar.classList.toggle('hidden', !is3dMode);
+      if (is3dMode) {
+        window.GDL_HERO_3D.activate(stage3dEl, active3dModel);
+      } else {
+        window.GDL_HERO_3D.deactivate();
+      }
+      studio3dBar.querySelectorAll('[data-hero-3d-model]').forEach((btn) => {
+        const mid = btn.getAttribute('data-hero-3d-model');
+        btn.classList.toggle('active', mid === active3dModel);
+        btn.onclick = () => {
+          if (actions.setHeroAppearance) actions.setHeroAppearance('model3dId', mid);
+          if (window.GDL_HERO_3D) window.GDL_HERO_3D.loadModelById(mid);
+        };
+      });
+      studio3dBar.querySelectorAll('[data-hero-3d-anim]').forEach((btn) => {
+        const aid = btn.getAttribute('data-hero-3d-anim');
+        btn.classList.toggle('active', aid === window.GDL_HERO_3D.getActiveAnimationId());
+        btn.onclick = () => {
+          window.GDL_HERO_3D.playAnimation(aid);
+        };
+      });
+      const uploadBtn = document.getElementById('btn-hero-3d-upload');
+      const fileInput = document.getElementById('gdl-hero-3d-file-input');
+      if (uploadBtn && fileInput) {
+        uploadBtn.onclick = () => fileInput.click();
+        fileInput.onchange = () => {
+          if (fileInput.files && fileInput.files.length) {
+            window.GDL_HERO_3D.loadLocalFiles(fileInput.files);
+          }
+        };
+      }
+      if (!stage3dEl._dropBound) {
+        stage3dEl._dropBound = true;
+        stage3dEl.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          stage3dEl.classList.add('drag-over');
+        });
+        stage3dEl.addEventListener('dragleave', () => {
+          stage3dEl.classList.remove('drag-over');
+        });
+        stage3dEl.addEventListener('drop', (e) => {
+          e.preventDefault();
+          stage3dEl.classList.remove('drag-over');
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            window.GDL_HERO_3D.loadLocalFiles(e.dataTransfer.files);
+          }
+        });
+      }
+    }
+
     const heroCanvasEl = document.getElementById('gdl-hero-avatar-canvas');
     if (heroCanvasEl && window.GDL_AVATAR.setPaperDollPose) {
       heroCanvasEl.onclick = () => {
