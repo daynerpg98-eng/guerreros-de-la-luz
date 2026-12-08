@@ -5460,6 +5460,65 @@ window.GDL_HERO_3D = (function () {
       }
     }
 
+    // Animate attached 3D Modeled Sword & Shield on custom .GLB knight!
+    if (heroSwordPivot && heroSwordPivot.userData._basePos) {
+      const bp = heroSwordPivot.userData._basePos;
+      const br = heroSwordPivot.userData._baseRot;
+      heroSwordPivot.position.set(
+        bp.x + livingUniforms.uSway.value * 0.04,
+        bp.y + breathWave * 0.022,
+        bp.z + livingUniforms.uLean.value * 0.14
+      );
+      heroSwordPivot.rotation.set(br.x + breathWave * 0.05, br.y, br.z - breathWave * 0.03);
+
+      if (activeAnimId === 'estocada') {
+        const p = Math.min(1, t / 0.72);
+        const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
+        heroSwordPivot.position.z += thrust * 0.36;
+        heroSwordPivot.position.y += Math.max(0, thrust) * 0.14;
+        heroSwordPivot.rotation.x = br.x + thrust * 1.15;
+        heroSwordPivot.rotation.y = br.y - thrust * 0.45;
+      } else if (activeAnimId === 'giro') {
+        const p = Math.min(1, t / 0.95);
+        const arc = Math.sin(p * Math.PI);
+        heroSwordPivot.position.z += arc * 0.22;
+        heroSwordPivot.position.y += arc * 0.16;
+        heroSwordPivot.rotation.x = br.x + arc * 0.95;
+        heroSwordPivot.rotation.z = br.z - arc * 0.85;
+      } else if (activeAnimId === 'victory') {
+        const bounce = Math.abs(Math.sin(t * 3.8));
+        heroSwordPivot.position.y += 0.24 + bounce * 0.08;
+        heroSwordPivot.rotation.x = br.x - 1.15 + Math.sin(t * 6.5) * 0.1;
+      } else if (activeAnimId === 'derribo') {
+        const p = Math.min(1, t / 0.85);
+        const knock = Math.sin(p * Math.PI);
+        heroSwordPivot.position.z -= knock * 0.18;
+        heroSwordPivot.rotation.x = br.x - knock * 0.55;
+      }
+    }
+
+    if (heroShieldPivot && heroShieldPivot.userData._basePos) {
+      const bp = heroShieldPivot.userData._basePos;
+      const br = heroShieldPivot.userData._baseRot;
+      heroShieldPivot.position.set(
+        bp.x + livingUniforms.uSway.value * 0.04,
+        bp.y + breathWave * 0.018,
+        bp.z + livingUniforms.uLean.value * 0.12
+      );
+      heroShieldPivot.rotation.set(br.x, br.y + livingUniforms.uTwist.value * 0.5, br.z + breathWave * 0.03);
+
+      if (activeAnimId === 'derribo' || activeAnimId === 'estocada') {
+        const p = Math.min(1, t / 0.8);
+        const guardRaise = Math.sin(p * Math.PI);
+        heroShieldPivot.position.z += guardRaise * 0.20;
+        heroShieldPivot.position.y += guardRaise * 0.12;
+        heroShieldPivot.rotation.y = br.y - guardRaise * 0.55;
+      } else if (activeAnimId === 'victory') {
+        const bounce = Math.abs(Math.sin(t * 3.8));
+        heroShieldPivot.position.y += 0.08 + bounce * 0.05;
+      }
+    }
+
     // If a rigged external .GLB has real bones without an active clip, drive organic bone breathing & head scan too!
     if (glbSkeletonBones && !activeAction) {
       if (glbSkeletonBones.spine && glbSkeletonBones.spine.userData._baseRot) {
@@ -5473,6 +5532,274 @@ window.GDL_HERO_3D = (function () {
         glbSkeletonBones.head.rotation.x = br.x + Math.sin(lt * 0.9) * 0.04;
       }
     }
+  }
+
+  /* --- High-Detail Sculpted 3D Modeled Sword & Gothic Kite Shield for Custom .GLB Knight --- */
+  let heroSwordPivot = null;
+  let heroShieldPivot = null;
+  let lastSyncedGearKey = '';
+
+  function resolveGearTheme(itemId, isShield) {
+    const id = String(itemId || '').toLowerCase();
+    if (/aethel|solar|rayo|helion|solaria/.test(id)) {
+      return { blade: 0xfff3c4, metal: 0xe6b43c, trim: 0xffdf70, face: 0x7c1c1c, glow: 0xffe066 };
+    }
+    if (/prisma|luminita|cristal|cuarzo|astral/.test(id)) {
+      return { blade: 0xc2f6ff, metal: 0x8ea8c3, trim: 0x61e4ff, face: 0x163a5f, glow: 0x61e4ff };
+    }
+    if (/eclipse|ceniza|vorathax|malakor|sombra/.test(id)) {
+      return { blade: 0x3b2f3d, metal: 0x2a1c22, trim: 0xd49a38, face: 0x3d0d14, glow: 0xff5a36 };
+    }
+    if (/carmesi|sangre/.test(id)) {
+      return { blade: 0xdbe4f0, metal: 0xc88a34, trim: 0xf0be4f, face: 0x8f1522, glow: 0xff6b52 };
+    }
+    // Default ornate Antique Bronze/Gold & Crimson matching the player's .GLB dark-fantasy knight!
+    return {
+      blade: isShield ? 0x6e131d : 0xcbd5e1,
+      metal: 0xa67432,
+      trim: 0xdca54a,
+      face: 0x73141e,
+      glow: 0xffc857
+    };
+  }
+
+  function buildModeled3DSword(weaponId) {
+    const theme = resolveGearTheme(weaponId, false);
+    const group = new THREE.Group();
+
+    const bladeMat = new THREE.MeshStandardMaterial({
+      color: theme.blade,
+      metalness: 0.90,
+      roughness: 0.18
+    });
+    const guardMat = new THREE.MeshStandardMaterial({
+      color: theme.metal,
+      metalness: 0.86,
+      roughness: 0.26
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: theme.trim,
+      metalness: 0.92,
+      roughness: 0.18
+    });
+    const gripMat = new THREE.MeshStandardMaterial({
+      color: 0x3a1c12,
+      metalness: 0.15,
+      roughness: 0.82
+    });
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: theme.glow,
+      emissive: theme.glow,
+      emissiveIntensity: 0.75,
+      metalness: 0.3,
+      roughness: 0.15
+    });
+
+    // Leather-wrapped fluted grip (origin = hand grip center)
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.22, 12), gripMat);
+    group.add(grip);
+
+    // Ornate pommel + glowing gem
+    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), trimMat);
+    pommel.position.y = -0.13;
+    group.add(pommel);
+    const pommelGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), gemMat);
+    pommelGem.position.set(0, -0.13, 0.025);
+    group.add(pommelGem);
+
+    // Winged Gothic Crossguard
+    const guardShape = new THREE.Shape();
+    guardShape.moveTo(-0.18, 0.02);
+    guardShape.quadraticCurveTo(-0.08, -0.02, 0, -0.035);
+    guardShape.quadraticCurveTo(0.08, -0.02, 0.18, 0.02);
+    guardShape.lineTo(0.15, 0.055);
+    guardShape.quadraticCurveTo(0, 0.02, -0.15, 0.055);
+    guardShape.closePath();
+    const guardGeo = new THREE.ExtrudeGeometry(guardShape, {
+      depth: 0.04,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2
+    });
+    guardGeo.center();
+    const crossguard = new THREE.Mesh(guardGeo, guardMat);
+    crossguard.position.y = 0.12;
+    group.add(crossguard);
+
+    const guardCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), gemMat);
+    guardCore.scale.set(0.85, 1.1, 0.6);
+    guardCore.position.set(0, 0.12, 0.025);
+    group.add(guardCore);
+
+    // Sculpted Tapered Beveled Greatsword Blade
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.052, 0);
+    bladeShape.lineTo(0.052, 0);
+    bladeShape.lineTo(0.036, 0.84);
+    bladeShape.lineTo(0, 1.02);
+    bladeShape.lineTo(-0.036, 0.84);
+    bladeShape.closePath();
+    const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+      depth: 0.014,
+      bevelEnabled: true,
+      bevelThickness: 0.010,
+      bevelSize: 0.009,
+      bevelSegments: 2
+    });
+    bladeGeo.translate(0, 0, -0.007);
+    const blade = new THREE.Mesh(bladeGeo, bladeMat);
+    blade.position.y = 0.14;
+    group.add(blade);
+
+    // Central Golden/Runic Fuller Ridge
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.64, 0.038), trimMat);
+    fuller.position.y = 0.48;
+    group.add(fuller);
+    const runeLine = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.42, 0.042), gemMat);
+    runeLine.position.y = 0.44;
+    group.add(runeLine);
+
+    return group;
+  }
+
+  function buildModeled3DShield(shieldId) {
+    const theme = resolveGearTheme(shieldId, true);
+    const group = new THREE.Group();
+
+    const faceMat = new THREE.MeshStandardMaterial({
+      color: theme.face,
+      metalness: 0.42,
+      roughness: 0.36
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: theme.metal,
+      metalness: 0.88,
+      roughness: 0.24
+    });
+    const crestMat = new THREE.MeshStandardMaterial({
+      color: theme.trim,
+      metalness: 0.92,
+      roughness: 0.18
+    });
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: theme.glow,
+      emissive: theme.glow,
+      emissiveIntensity: 0.72,
+      metalness: 0.25,
+      roughness: 0.15
+    });
+
+    // Gothic Kite/Heater Shield Silhouette
+    function makeShieldShape(s) {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0.36 * s);
+      sh.quadraticCurveTo(0.18 * s, 0.35 * s, 0.28 * s, 0.28 * s);
+      sh.quadraticCurveTo(0.27 * s, -0.04 * s, 0, -0.40 * s);
+      sh.quadraticCurveTo(-0.27 * s, -0.04 * s, -0.28 * s, 0.28 * s);
+      sh.quadraticCurveTo(-0.18 * s, 0.35 * s, 0, 0.36 * s);
+      return sh;
+    }
+
+    // Outer Ornate Bronze/Gold Rim
+    const rimGeo = new THREE.ExtrudeGeometry(makeShieldShape(1.0), {
+      depth: 0.042,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2
+    });
+    rimGeo.translate(0, 0, -0.021);
+    const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+    group.add(rimMesh);
+
+    // Inner Enameled Crimson Face
+    const faceGeo = new THREE.ExtrudeGeometry(makeShieldShape(0.86), {
+      depth: 0.048,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.006,
+      bevelSegments: 2
+    });
+    faceGeo.translate(0, 0, -0.018);
+    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+    group.add(faceMesh);
+
+    // Sculpted 3D Solar Cross & Boss Gem
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.56, 0.028), crestMat);
+    vBar.position.set(0, -0.01, 0.036);
+    group.add(vBar);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.048, 0.028), crestMat);
+    hBar.position.set(0, 0.10, 0.036);
+    group.add(hBar);
+
+    const bossRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 10, 20), crestMat);
+    bossRing.position.set(0, 0.10, 0.048);
+    group.add(bossRing);
+    const bossGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), gemMat);
+    bossGem.scale.set(1.0, 1.0, 0.65);
+    bossGem.position.set(0, 0.10, 0.054);
+    group.add(bossGem);
+
+    return group;
+  }
+
+  function detachModeledGear() {
+    if (heroSwordPivot && heroSwordPivot.parent) {
+      heroSwordPivot.parent.remove(heroSwordPivot);
+    }
+    if (heroShieldPivot && heroShieldPivot.parent) {
+      heroShieldPivot.parent.remove(heroShieldPivot);
+    }
+    heroSwordPivot = null;
+    heroShieldPivot = null;
+  }
+
+  function attachModeledGearToHero(model, appState) {
+    detachModeledGear();
+    if (!THREE || !model || !rootPivot || isFallbackModel) return;
+
+    const eq = (appState && appState.equipment) || {};
+    const weaponId = eq.weapon || 'espada_carmesi';
+    const shieldId = eq.shield || 'escudo_carmesi';
+    lastSyncedGearKey = `${weaponId}|${shieldId}`;
+
+    // Measure knight's scaled bounds so sword & shield sit cleanly in his hands!
+    const box = new THREE.Box3().setFromObject(model);
+    const sz = new THREE.Vector3();
+    box.getSize(sz);
+    const h = sz.y > 0.2 ? sz.y : 1.95;
+    const w = sz.x > 0.2 ? sz.x : 0.92;
+    const d = sz.z > 0.1 ? sz.z : 0.55;
+
+    // 1. Modeled Sword in Knight's Right Hand (viewer's left, -X)
+    heroSwordPivot = new THREE.Group();
+    const swordMesh = buildModeled3DSword(weaponId);
+    heroSwordPivot.add(swordMesh);
+    heroSwordPivot.position.set(-w * 0.42, h * 0.47, d * 0.22);
+    heroSwordPivot.rotation.set(0.42, 0.18, 0.26);
+    heroSwordPivot.userData._basePos = { x: heroSwordPivot.position.x, y: heroSwordPivot.position.y, z: heroSwordPivot.position.z };
+    heroSwordPivot.userData._baseRot = { x: heroSwordPivot.rotation.x, y: heroSwordPivot.rotation.y, z: heroSwordPivot.rotation.z };
+    rootPivot.add(heroSwordPivot);
+
+    // 2. Modeled Gothic Kite Shield on Knight's Left Forearm (viewer's right, +X)
+    heroShieldPivot = new THREE.Group();
+    const shieldMesh = buildModeled3DShield(shieldId);
+    heroShieldPivot.add(shieldMesh);
+    heroShieldPivot.position.set(w * 0.44, h * 0.50, d * 0.28);
+    heroShieldPivot.rotation.set(-0.08, 0.48, -0.06);
+    heroShieldPivot.userData._basePos = { x: heroShieldPivot.position.x, y: heroShieldPivot.position.y, z: heroShieldPivot.position.z };
+    heroShieldPivot.userData._baseRot = { x: heroShieldPivot.rotation.x, y: heroShieldPivot.rotation.y, z: heroShieldPivot.rotation.z };
+    rootPivot.add(heroShieldPivot);
+  }
+
+  function syncEquipment(appState) {
+    if (!currentModel || isFallbackModel) return false;
+    const eq = (appState && appState.equipment) || {};
+    const key = `${eq.weapon || 'espada_carmesi'}|${eq.shield || 'escudo_carmesi'}`;
+    if (key === lastSyncedGearKey && heroSwordPivot && heroShieldPivot) return false;
+    attachModeledGearToHero(currentModel, appState);
+    return true;
   }
 
   function startRenderLoop() {
@@ -5530,6 +5857,7 @@ window.GDL_HERO_3D = (function () {
 
   function mountLoadedGltf(gltf, label, fallbackFlag = false) {
     if (!THREE || !rootPivot) return;
+    detachModeledGear();
     if (currentModel) {
       rootPivot.remove(currentModel);
     }
@@ -5564,6 +5892,14 @@ window.GDL_HERO_3D = (function () {
     currentModel = model;
     mixer = new THREE.AnimationMixer(model);
 
+    if (!fallbackFlag) {
+      const appState =
+        typeof window !== 'undefined' && window.GDL_APP && typeof window.GDL_APP.getState === 'function'
+          ? window.GDL_APP.getState()
+          : null;
+      attachModeledGearToHero(model, appState);
+    }
+
     if (Array.isArray(gltf.animations) && gltf.animations.length > 0) {
       gltf.animations.forEach((clip, idx) => {
         const key = idx === 0 ? 'idle' : String(clip.name || `clip_${idx}`).toLowerCase();
@@ -5574,7 +5910,7 @@ window.GDL_HERO_3D = (function () {
     if (fallbackFlag) {
       setStatus('✨ Guerrero 3D vivo — Pulsa «📂 .GLB» para cargar tu modelo');
     } else {
-      setStatus(`✨ ${label} vivo — Arrastra para rotar • Clic para atacar`);
+      setStatus(`⚔️ ${label} armado con espada y escudo 3D`);
     }
     playAnimation(activeAnimId);
     fitCameraToModel();
@@ -5887,6 +6223,7 @@ window.GDL_HERO_3D = (function () {
     loadModelById,
     loadLocalFiles,
     playAnimation,
+    syncEquipment,
     resize,
     pauseRenderLoop,
     getActiveModelId: () => activeModelId,

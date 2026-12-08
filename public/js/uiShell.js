@@ -523,6 +523,9 @@ window.GDL_UI = (function () {
       stage3dEl.classList.remove('hidden');
       studio3dBar.classList.remove('hidden');
       window.GDL_HERO_3D.activate(stage3dEl, active3dModel);
+      if (typeof window.GDL_HERO_3D.syncEquipment === 'function') {
+        window.GDL_HERO_3D.syncEquipment(state);
+      }
       if (typeof window.GDL_HERO_3D.resize === 'function') {
         window.GDL_HERO_3D.resize();
       }
