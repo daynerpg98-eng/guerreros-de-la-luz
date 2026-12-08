@@ -4051,18 +4051,35 @@ canvas.inv-icon-img {
 }
 
 /* ==========================================================================
-   3D GLB CHARACTER STAGE & MOVEMENT STUDIO BAR
+   3D GLB CHARACTER STAGE & MOVEMENT STUDIO BAR (3D-ONLY HERO MODE)
    ========================================================================== */
+#paperdoll-stage .paperdoll-pixel-canvas,
+.paperdoll-stage:has(#gdl-hero-3d-stage) .paperdoll-pixel-canvas,
+#paperdoll-stage .paperdoll-layer:not(#layer-bg) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+#gdl-hero-3d-stage,
 .hero-3d-stage {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
   z-index: 15;
-  background: radial-gradient(circle at 50% 42%, rgba(36, 26, 46, 0.92), rgba(10, 8, 12, 0.98));
+  background: radial-gradient(circle at 50% 42%, rgba(36, 26, 46, 0.96), rgba(10, 8, 12, 0.99));
   border-radius: 6px;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.hero-3d-stage canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
 }
 
 .hero-3d-stage.hidden,
@@ -4125,27 +4142,55 @@ canvas.inv-icon-img {
   color: #ffffff !important;
 }
 
+#gdl-combat-hero-3d-stage,
 .combat-hero-3d-stage {
   position: absolute;
   left: 0;
   top: 0;
   width: 44%;
   height: 100%;
+  min-height: 220px;
   z-index: 6;
   pointer-events: none;
+  overflow: hidden;
+}
+
+#gdl-combat-hero-3d-stage canvas,
+.combat-hero-3d-stage canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
 }
 
 .combat-hero-3d-stage.hidden {
   display: none !important;
 }
 
-.combat-3d-toggle-btn {
+.combat-hero-3d-emblem {
   position: absolute;
-  left: 8px;
-  top: 8px;
-  z-index: 12;
-  font-size: 10px !important;
-  padding: 3px 8px !important;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: radial-gradient(circle at 50% 38%, rgba(56, 40, 22, 0.85), rgba(11, 9, 7, 0.96));
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  pointer-events: none;
+}
+
+.combat-hero-3d-emblem-icon {
+  font-size: 32px;
+  filter: drop-shadow(0 0 10px rgba(244, 208, 104, 0.55));
+}
+
+.combat-hero-3d-emblem small {
+  font-size: 9px;
+  color: var(--text-muted);
 }
 
 

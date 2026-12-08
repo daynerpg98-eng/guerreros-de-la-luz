@@ -64,7 +64,9 @@ window.GDL_APP = (function () {
           facial: 'none',
           body: 'guerrero',
           hairstyle: 'corto',
-          hideHelm: false
+          hideHelm: false,
+          renderMode: '3d',
+          model3dId: 'model_a'
         },
         baseStats: {
           str: 11,
@@ -325,6 +327,23 @@ window.GDL_APP = (function () {
     merged.extraEquipment = isPlainObject(merged.extraEquipment)
       ? Object.assign({ ring2: null }, merged.extraEquipment)
       : { ring2: null };
+    if (!isPlainObject(merged.hero.appearance)) {
+      merged.hero.appearance = {
+        skin: 'claro',
+        hair: 'castano',
+        eyes: 'zafiro',
+        facial: 'none',
+        body: 'guerrero',
+        hairstyle: 'corto',
+        hideHelm: false,
+        renderMode: '3d',
+        model3dId: 'model_a'
+      };
+    }
+    merged.hero.appearance.renderMode = '3d';
+    if (!merged.hero.appearance.model3dId) {
+      merged.hero.appearance.model3dId = 'model_a';
+    }
     merged.ui.activeView = merged.ui.centerView || 'location';
     return merged;
   }
@@ -929,11 +948,17 @@ window.GDL_APP = (function () {
           facial: 'none',
           body: 'guerrero',
           hairstyle: 'corto',
-          hideHelm: false
+          hideHelm: false,
+          renderMode: '3d',
+          model3dId: 'model_a'
         };
       }
       if (!['skin', 'hair', 'eyes', 'facial', 'body', 'hairstyle', 'hideHelm', 'renderMode', 'model3dId'].includes(key)) return false;
-      state.hero.appearance[key] = key === 'hideHelm' ? Boolean(val) : String(val);
+      if (key === 'renderMode') {
+        state.hero.appearance.renderMode = '3d';
+      } else {
+        state.hero.appearance[key] = key === 'hideHelm' ? Boolean(val) : String(val);
+      }
       if (window.GDL_AVATAR && typeof window.GDL_AVATAR.triggerEquipFlash === 'function') {
         window.GDL_AVATAR.triggerEquipFlash('raro');
       }
@@ -3030,6 +3055,33 @@ window.GDL_APP = (function () {
       } else if (typeof window.GDL_AVATAR.stopPaperDollLoop === 'function') {
         window.GDL_AVATAR.stopPaperDollLoop();
       }
+    }
+
+    if (activeMod === 'hero' && window.GDL_HERO_3D) {
+      const stage3dEl = document.getElementById('gdl-hero-3d-stage');
+      const active3dModel = (state.hero.appearance && state.hero.appearance.model3dId) || 'model_a';
+      if (stage3dEl) {
+        stage3dEl.classList.remove('hidden');
+        if (typeof window.GDL_HERO_3D.activate === 'function') {
+          window.GDL_HERO_3D.activate(stage3dEl, active3dModel);
+        }
+      }
+      if (typeof window.GDL_HERO_3D.resize === 'function') {
+        window.GDL_HERO_3D.resize();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.resize === 'function') {
+              window.GDL_HERO_3D.resize();
+            }
+          });
+        }
+      }
+    } else if (
+      state.ui.centerView !== 'combat' &&
+      window.GDL_HERO_3D &&
+      typeof window.GDL_HERO_3D.pauseRenderLoop === 'function'
+    ) {
+      window.GDL_HERO_3D.pauseRenderLoop();
     }
   }
 

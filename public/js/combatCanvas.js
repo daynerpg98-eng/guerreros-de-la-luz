@@ -111,13 +111,23 @@ window.GDL_COMBAT_CANVAS = (function () {
       heroLungeOffset = 78;
       enemyHitShake = 16;
       lastHeroStrikeAt = now;
-      if (window.GDL_HERO_3D && window.GDL_HERO_3D.isActive && window.GDL_HERO_3D.isActive()) {
+      if (
+        window.GDL_HERO_3D &&
+        typeof window.GDL_HERO_3D.playAnimation === 'function' &&
+        ((window.GDL_HERO_3D.isActive && window.GDL_HERO_3D.isActive()) ||
+          (window.GDL_HERO_3D.isCombatStageActive && window.GDL_HERO_3D.isCombatStageActive()))
+      ) {
         window.GDL_HERO_3D.playAnimation(type === 'super' ? 'giro' : 'estocada');
       }
     } else {
       enemyLungeOffset = -128;
       heroHitShake = 16;
-      if (window.GDL_HERO_3D && window.GDL_HERO_3D.isActive && window.GDL_HERO_3D.isActive()) {
+      if (
+        window.GDL_HERO_3D &&
+        typeof window.GDL_HERO_3D.playAnimation === 'function' &&
+        ((window.GDL_HERO_3D.isActive && window.GDL_HERO_3D.isActive()) ||
+          (window.GDL_HERO_3D.isCombatStageActive && window.GDL_HERO_3D.isCombatStageActive()))
+      ) {
         window.GDL_HERO_3D.playAnimation('derribo');
       }
     }
@@ -140,16 +150,10 @@ window.GDL_COMBAT_CANVAS = (function () {
   }
 
   /* ------------------------------------------------------------------------
-     DRAW HD PROCEDURAL PIXEL-ART HERO KNIGHT IN BATTLE STANCE (NO STATIC JPG)
+     DRAW HERO COMBATANT (3D-ONLY IN BROWSERS; PIXEL FALLBACK IN HEADLESS NODE)
      ------------------------------------------------------------------------ */
   function drawHeroCombatant(ctx, x, y, now, combatState, stanceColor) {
-    if (
-      typeof window !== 'undefined' &&
-      window.WebGLRenderingContext &&
-      window.GDL_HERO_3D &&
-      typeof window.GDL_HERO_3D.isCombatStageActive === 'function' &&
-      window.GDL_HERO_3D.isCombatStageActive()
-    ) {
+    if (typeof window !== 'undefined' && window.WebGLRenderingContext) {
       return;
     }
     const appState =

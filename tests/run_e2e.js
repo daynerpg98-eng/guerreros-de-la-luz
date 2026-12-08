@@ -1928,19 +1928,24 @@ registerTest('Tier 1', 'F23', 'T1-F23-1', 'GDL_HERO_3D exposes the user GLB char
   assert.strictEqual(h3d.ANIMATIONS.derribo.file, 'hit-and-thrown-backward.glb');
 });
 
-registerTest('Tier 1', 'F23', 'T1-F23-2', 'Toggling 3D GLB mode reveals #gdl-hero-3d-stage and #hero-3d-studio-bar and persists renderMode', () => {
+registerTest('Tier 1', 'F23', 'T1-F23-2', '3D-only Hero mode is active by default with importmap, visible 3D stage/studio bar, and resize()', () => {
+  const indexHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  assert.ok(
+    indexHtml.includes('<script type="importmap">') && indexHtml.includes('"three"'),
+    'public/index.html must include an importmap mapping "three" for Three.js ESM addons'
+  );
+
   const env = createGameEnv();
   const actions = getActions(env);
   const state = getState(env);
   const stage3d = env.document.getElementById('gdl-hero-3d-stage');
   const studioBar = env.document.getElementById('hero-3d-studio-bar');
   assert.ok(stage3d && studioBar, 'DOM must contain #gdl-hero-3d-stage and #hero-3d-studio-bar');
-  assert.ok(stage3d.classList.contains('hidden'), '3D stage starts hidden in 2D default mode');
-
-  actions.setHeroAppearance('renderMode', '3d');
-  assert.strictEqual(state.hero.appearance.renderMode, '3d');
-  assert.ok(!stage3d.classList.contains('hidden'), '3D stage must become visible when renderMode is 3d');
-  assert.ok(!studioBar.classList.contains('hidden'), '3D Studio bar must become visible when renderMode is 3d');
+  assert.strictEqual(state.hero.appearance.renderMode, '3d', 'renderMode must default to 3d');
+  assert.ok(!stage3d.classList.contains('hidden'), '3D stage must be visible by default without hidden class');
+  assert.ok(!studioBar.classList.contains('hidden'), '3D Studio bar must be visible by default without hidden class');
+  assert.strictEqual(typeof env.window.GDL_HERO_3D.resize, 'function', 'GDL_HERO_3D.resize() must be exposed');
+  assert.doesNotThrow(() => env.window.GDL_HERO_3D.resize(), 'GDL_HERO_3D.resize() must run safely');
 
   actions.setHeroAppearance('model3dId', 'model_b');
   assert.strictEqual(state.hero.appearance.model3dId, 'model_b');
@@ -1949,15 +1954,21 @@ registerTest('Tier 1', 'F23', 'T1-F23-2', 'Toggling 3D GLB mode reveals #gdl-her
     assert.strictEqual(env.window.GDL_HERO_3D.playAnimation(anim), anim);
   });
 
+  // Attempting to switch back to 2d must stay locked in 3d-only mode
   actions.setHeroAppearance('renderMode', '2d');
-  assert.ok(stage3d.classList.contains('hidden'), '3D stage must hide cleanly when returning to 2D Pixel-Art mode');
+  assert.strictEqual(state.hero.appearance.renderMode, '3d', 'renderMode must remain locked to 3d');
+  assert.ok(!stage3d.classList.contains('hidden'), '3D stage must remain visible in 3D-only mode');
 });
 
-registerTest('Tier 1', 'F23', 'T1-F23-3', 'Combat actions trigger matching 3D GLB movement clips (estocada/giro/derribo) when 3D mode is active', () => {
+registerTest('Tier 1', 'F23', 'T1-F23-3', 'Combat mounts #gdl-combat-hero-3d-stage and triggers matching 3D movement clips (estocada/giro/derribo)', () => {
   const env = createGameEnv();
   const actions = getActions(env);
-  actions.setHeroAppearance('renderMode', '3d');
   actions.startCombat('lobo_alba');
+
+  const combat3dStage = env.document.getElementById('gdl-combat-hero-3d-stage');
+  assert.ok(combat3dStage, 'Combat view must mount #gdl-combat-hero-3d-stage');
+  assert.ok(!combat3dStage.classList.contains('hidden'), '#gdl-combat-hero-3d-stage must be visible in combat');
+  assert.strictEqual(env.window.GDL_HERO_3D.isCombatStageActive(), true, 'Combat 3D stage must be active during battle');
 
   env.window.GDL_COMBAT_CANVAS.triggerCombatEffect('slash', '-40', 'enemy', false);
   assert.strictEqual(env.window.GDL_HERO_3D.getActiveAnimationId(), 'estocada');
@@ -1966,7 +1977,7 @@ registerTest('Tier 1', 'F23', 'T1-F23-3', 'Combat actions trigger matching 3D GL
   assert.strictEqual(env.window.GDL_HERO_3D.getActiveAnimationId(), 'giro');
 
   actions.fleeCombat();
-  actions.setHeroAppearance('renderMode', '2d');
+  assert.strictEqual(env.window.GDL_HERO_3D.isCombatStageActive(), false, 'Combat 3D stage must unmount after leaving combat');
 });
 
 /* ==========================================================================

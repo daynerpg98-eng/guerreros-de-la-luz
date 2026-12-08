@@ -4017,7 +4017,9 @@ window.GDL_AVATAR = (function () {
    Integrates the player's custom 3D .glb character models & external animation
    clips (charged-spinning-attack.glb, low-lunging-strike-2.glb,
    hit-and-thrown-backward.glb) with Three.js + GLTFLoader + OrbitControls +
-   AnimationMixer + smooth procedural fallback movements.
+   AnimationMixer, immediate articulated metallic PBR 3D Warrior, resilient
+   multi-CDN ESM loading, hidden-tab 0x0 auto-resize, and a crisp high-res
+   3D-shaded smooth canvas fallback so the hero is NEVER invisible.
    ============================================================================ */
 window.GDL_HERO_3D = (function () {
   'use strict';
@@ -4051,10 +4053,27 @@ window.GDL_HERO_3D = (function () {
     victory:  { id: 'victory',  label: 'Victoria',        file: null,                          loop: true }
   };
 
+  const THREE_CDN_SOURCES = [
+    {
+      name: 'jsdelivr',
+      three: 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js',
+      gltf: 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js',
+      orbit: 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js'
+    },
+    {
+      name: 'esm.sh',
+      three: 'https://esm.sh/three@0.169.0',
+      gltf: 'https://esm.sh/three@0.169.0/examples/jsm/loaders/GLTFLoader.js',
+      orbit: 'https://esm.sh/three@0.169.0/examples/jsm/controls/OrbitControls.js'
+    }
+  ];
+
   let THREE = null;
   let GLTFLoader = null;
   let OrbitControls = null;
   let threeReadyPromise = null;
+  let webglFailed = false;
+  let renderBackend = 'none'; // 'webgl' | 'canvas3d' | 'none'
 
   let containerEl = null;
   let stageMode = 'paperdoll'; // 'paperdoll' | 'combat'
@@ -4070,6 +4089,20 @@ window.GDL_HERO_3D = (function () {
   let rafId = null;
   let lastTime = 0;
 
+  // Crisp 3D-shaded smooth canvas fallback state (used while Three.js loads or if WebGL/CDN fails)
+  let fallbackCanvas = null;
+  let fallbackCtx = null;
+  let fallbackYaw = 0;
+  let fallbackDragging = false;
+  let fallbackLastX = 0;
+
+  // Responsive stage tracking (fixes hidden-tab 0x0 bug)
+  let resizeObserver = null;
+  let windowResizeBound = false;
+  let lastStageW = 0;
+  let lastStageH = 0;
+  let loadToken = 0;
+
   let activeModelId = 'model_a';
   let activeAnimId = 'idle';
   let animElapsed = 0;
@@ -4078,6 +4111,7 @@ window.GDL_HERO_3D = (function () {
   let loadedClips = {};
 
   function setStatus(msg) {
+    if (typeof document === 'undefined') return;
     const el = document.getElementById('hero-3d-status');
     if (el) el.textContent = msg;
   }
@@ -4104,7 +4138,7 @@ window.GDL_HERO_3D = (function () {
 
   async function idbPut(key, buffer) {
     const db = await openIdb();
-    if (!db) return;
+    if (!db) return false;
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(IDB_STORE, 'readwrite');
@@ -4136,148 +4170,945 @@ window.GDL_HERO_3D = (function () {
     if (!filename) return [];
     const safe = encodeURIComponent(filename);
     const urls = [`assets/models/${safe}`];
-    if (typeof window !== 'undefined' && window.location && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(window.location.href)) {
+    if (
+      typeof window !== 'undefined' &&
+      window.location &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(window.location.href)
+    ) {
       urls.push(`/api/release-model/${safe}`);
     }
     urls.push(`${RELEASE_BASE}${safe}`);
     return urls;
   }
 
+  function withTimeout(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Timeout cargando ${label}`));
+        }
+      }, ms);
+      promise.then(
+        (val) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(val);
+          }
+        },
+        (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        }
+      );
+    });
+  }
+
   function loadThreeModules() {
+    if (THREE && GLTFLoader && OrbitControls) return Promise.resolve(true);
     if (threeReadyPromise) return threeReadyPromise;
-    if (typeof window === 'undefined' || !window.WebGLRenderingContext) {
+    if (typeof window === 'undefined' || !window.WebGLRenderingContext || webglFailed) {
       return Promise.reject(new Error('WebGL no disponible en este entorno'));
     }
-    const dynImport = new Function('u', 'return import(u)');
-    threeReadyPromise = Promise.all([
-      dynImport('https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js'),
-      dynImport('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js'),
-      dynImport('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js')
-    ]).then(([t, gltfMod, orbitMod]) => {
-      THREE = t;
-      GLTFLoader = gltfMod.GLTFLoader;
-      OrbitControls = orbitMod.OrbitControls;
-      return true;
-    });
+
+    let dynImport;
+    try {
+      dynImport = new Function('u', 'return import(u)');
+    } catch (err) {
+      return Promise.reject(err);
+    }
+
+    threeReadyPromise = (async () => {
+      let lastErr = null;
+      for (let i = 0; i < THREE_CDN_SOURCES.length; i++) {
+        const src = THREE_CDN_SOURCES[i];
+        try {
+          const [t, gltfMod, orbitMod] = await withTimeout(
+            Promise.all([
+              dynImport(src.three),
+              dynImport(src.gltf),
+              dynImport(src.orbit)
+            ]),
+            9000,
+            `Three.js (${src.name})`
+          );
+          if (t && gltfMod && gltfMod.GLTFLoader && orbitMod && orbitMod.OrbitControls) {
+            THREE = t;
+            GLTFLoader = gltfMod.GLTFLoader;
+            OrbitControls = orbitMod.OrbitControls;
+            return true;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      threeReadyPromise = null;
+      throw lastErr || new Error('No se pudo cargar Three.js desde los CDNs');
+    })();
+
     return threeReadyPromise;
   }
 
-  function buildSmoothFallback3DKnight() {
-    const group = new THREE.Group();
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x9ab0c8, metalness: 0.78, roughness: 0.28 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.85, roughness: 0.22 });
-    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xa81c2c, metalness: 0.2, roughness: 0.65 });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0x61e4ff });
+  /* --- Stage measurement & hidden-tab 0x0 auto-resize --- */
+  function measureStage(el) {
+    if (!el) return { w: 0, h: 0 };
+    let w = el.clientWidth || 0;
+    let h = el.clientHeight || 0;
+    if ((!w || !h) && typeof el.getBoundingClientRect === 'function') {
+      const rect = el.getBoundingClientRect();
+      if (rect) {
+        if (!w) w = Math.round(rect.width || 0);
+        if (!h) h = Math.round(rect.height || 0);
+      }
+    }
+    return { w, h };
+  }
 
-    // Legs & boots
-    [-0.18, 0.18].forEach((lx) => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.78, 16), steelMat);
-      leg.position.set(lx, 0.42, 0);
-      group.add(leg);
-      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 14), goldMat);
-      knee.position.set(lx, 0.46, 0.05);
-      group.add(knee);
+  function syncStageSize(force) {
+    if (!containerEl) return false;
+    const { w, h } = measureStage(containerEl);
+    if (w <= 0 || h <= 0) return false;
+
+    if (force || w !== lastStageW || h !== lastStageH) {
+      lastStageW = w;
+      lastStageH = h;
+
+      if (renderBackend === 'webgl' && renderer && camera) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+        if (scene) renderer.render(scene, camera);
+      } else if (renderBackend === 'canvas3d' && fallbackCanvas) {
+        const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
+        fallbackCanvas.width = Math.max(1, Math.round(w * dpr));
+        fallbackCanvas.height = Math.max(1, Math.round(h * dpr));
+        renderFallbackCanvas(0);
+      }
+    }
+    return true;
+  }
+
+  function isPaperdollPaneHidden() {
+    if (typeof document === 'undefined') return false;
+    const pane = document.getElementById('module-pane-hero');
+    return Boolean(pane && pane.classList && pane.classList.contains('module-hidden'));
+  }
+
+  function shouldRunRenderLoop() {
+    if (!isActive && !combatStageActive) return false;
+    if (stageMode === 'combat' || combatStageActive) return true;
+    return !isPaperdollPaneHidden();
+  }
+
+  function resize() {
+    const ok = syncStageSize(true);
+    if (shouldRunRenderLoop() && !rafId) {
+      startRenderLoop();
+    } else if (!shouldRunRenderLoop() && rafId) {
+      stopRenderLoop();
+    }
+    return ok;
+  }
+
+  function observeContainer(el) {
+    if (resizeObserver) {
+      try {
+        resizeObserver.disconnect();
+      } catch (_e) {}
+      resizeObserver = null;
+    }
+    if (typeof ResizeObserver === 'function' && el) {
+      try {
+        resizeObserver = new ResizeObserver(() => {
+          syncStageSize(false);
+        });
+        resizeObserver.observe(el);
+      } catch (_e) {}
+    }
+    if (!windowResizeBound && typeof window !== 'undefined' && window.addEventListener) {
+      windowResizeBound = true;
+      window.addEventListener('resize', () => {
+        syncStageSize(false);
+      });
+    }
+  }
+
+  /* --- Articulated Heroic Metallic PBR 3D Warrior (Three.js) --- */
+  function buildSmoothFallback3DKnight(modelId) {
+    const isAstral = modelId === 'model_b';
+    const group = new THREE.Group();
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: isAstral ? 0x4c5d7a : 0xa9bed4,
+      metalness: 0.84,
+      roughness: 0.24
     });
-    // Torso & cuirass
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.23, 0.68, 20), steelMat);
-    torso.position.set(0, 1.12, 0);
-    group.add(torso);
-    const chestEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), goldMat);
-    chestEmblem.position.set(0, 1.18, 0.28);
-    group.add(chestEmblem);
-    // Pauldrons
-    [-0.4, 0.4].forEach((px) => {
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 16), goldMat);
-      pauldron.position.set(px, 1.38, 0);
-      group.add(pauldron);
+    const darkSteelMat = new THREE.MeshStandardMaterial({
+      color: isAstral ? 0x222c3f : 0x3b4859,
+      metalness: 0.72,
+      roughness: 0.36
     });
-    // Cape
-    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.12, 0.05), crimsonMat);
-    cape.position.set(0, 0.92, -0.26);
-    cape.rotation.x = 0.12;
-    group.add(cape);
-    // Greathelm + glowing visor
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 20), steelMat);
-    head.position.set(0, 1.68, 0);
-    group.add(head);
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.035, 10, 24), goldMat);
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: isAstral ? 0xd9e4ff : 0xf0be4f,
+      metalness: 0.9,
+      roughness: 0.18
+    });
+    const capeMat = new THREE.MeshStandardMaterial({
+      color: isAstral ? 0x1d4ed8 : 0xb31b2c,
+      metalness: 0.18,
+      roughness: 0.62,
+      side: THREE.DoubleSide
+    });
+    const leatherMat = new THREE.MeshStandardMaterial({
+      color: 0x3c2518,
+      metalness: 0.12,
+      roughness: 0.78
+    });
+    const glowColor = isAstral ? 0x67e8f9 : 0x7df9ff;
+    const glowMat = new THREE.MeshBasicMaterial({ color: glowColor });
+    const bladeEdgeMat = new THREE.MeshStandardMaterial({
+      color: isAstral ? 0xdbeafe : 0xeef6ff,
+      emissive: isAstral ? 0x1d4ed8 : 0x2563eb,
+      emissiveIntensity: 0.35,
+      metalness: 0.92,
+      roughness: 0.14
+    });
+
+    // Pelvis root for full-body articulation
+    const pelvisGroup = new THREE.Group();
+    pelvisGroup.position.set(0, 0.86, 0);
+    group.add(pelvisGroup);
+
+    // Armored waist / belt & tassets
+    const pelvisMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.18, 18), darkSteelMat);
+    pelvisGroup.add(pelvisMesh);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.08, 20), leatherMat);
+    belt.position.set(0, 0.06, 0);
+    pelvisGroup.add(belt);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), goldMat);
+    buckle.position.set(0, 0.06, 0.23);
+    pelvisGroup.add(buckle);
+
+    [-0.19, 0.19].forEach((tx) => {
+      const tasset = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.18), steelMat);
+      tasset.position.set(tx, -0.08, 0.05);
+      tasset.rotation.z = tx < 0 ? 0.18 : -0.18;
+      pelvisGroup.add(tasset);
+      const tassetTrim = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.19), goldMat);
+      tassetTrim.position.set(tx, -0.19, 0.05);
+      tassetTrim.rotation.z = tx < 0 ? 0.18 : -0.18;
+      pelvisGroup.add(tassetTrim);
+    });
+
+    // Articulated Legs (Left & Right)
+    function createLeg(side) {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(side * 0.145, -0.06, 0);
+
+      // Thigh cuisse
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.38, 16), steelMat);
+      thigh.position.set(0, -0.18, 0);
+      legGroup.add(thigh);
+
+      // Knee poleyn
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.098, 14, 14), goldMat);
+      knee.position.set(0, -0.37, 0.045);
+      legGroup.add(knee);
+
+      // Lower leg greave
+      const greave = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.36, 16), steelMat);
+      greave.position.set(0, -0.55, 0);
+      legGroup.add(greave);
+      const shinRidge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.32, 0.06), goldMat);
+      shinRidge.position.set(0, -0.55, 0.07);
+      legGroup.add(shinRidge);
+
+      // Sabaton (armored boot)
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.24), darkSteelMat);
+      boot.position.set(0, -0.75, 0.055);
+      legGroup.add(boot);
+      const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), goldMat);
+      toeCap.scale.set(1.0, 0.72, 1.15);
+      toeCap.position.set(0, -0.76, 0.155);
+      legGroup.add(toeCap);
+
+      pelvisGroup.add(legGroup);
+      return legGroup;
+    }
+
+    const leftLegGroup = createLeg(-1);
+    const rightLegGroup = createLeg(1);
+
+    // Torso group (pivots from waist)
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.set(0, 0.08, 0);
+    pelvisGroup.add(torsoGroup);
+
+    // Sculpted cuirass (lower abdomen + broad chest + breastplate)
+    const absMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.24, 18), darkSteelMat);
+    absMesh.position.set(0, 0.12, 0);
+    torsoGroup.add(absMesh);
+
+    const chestMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.42, 20), steelMat);
+    chestMesh.scale.set(1.08, 1.0, 0.84);
+    chestMesh.position.set(0, 0.42, 0);
+    torsoGroup.add(chestMesh);
+
+    const breastPlate = new THREE.Mesh(new THREE.SphereGeometry(0.27, 18, 16), steelMat);
+    breastPlate.scale.set(1.18, 0.85, 0.62);
+    breastPlate.position.set(0, 0.45, 0.12);
+    torsoGroup.add(breastPlate);
+
+    // Golden chest trim & radiant emblem
+    const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.032, 10, 24), goldMat);
+    collarTrim.rotation.x = Math.PI / 2;
+    collarTrim.position.set(0, 0.63, 0);
+    torsoGroup.add(collarTrim);
+
+    const emblemRing = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.022, 10, 20), goldMat);
+    emblemRing.position.set(0, 0.45, 0.28);
+    torsoGroup.add(emblemRing);
+
+    const emblemCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), glowMat);
+    emblemCore.position.set(0, 0.45, 0.295);
+    torsoGroup.add(emblemCore);
+
+    // Flowing Cape (pivots from upper shoulders)
+    const capePivot = new THREE.Group();
+    capePivot.position.set(0, 0.60, -0.22);
+    torsoGroup.add(capePivot);
+
+    const capeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.18, 0.035), capeMat);
+    capeMesh.position.set(0, -0.58, -0.05);
+    capeMesh.rotation.x = 0.14;
+    capePivot.add(capeMesh);
+
+    const capeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.67, 0.055, 0.042), goldMat);
+    capeTrim.position.set(0, -1.14, -0.13);
+    capeTrim.rotation.x = 0.14;
+    capePivot.add(capeTrim);
+
+    // Head & Plumed Greathelm (pivots at neck)
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.66, 0);
+    torsoGroup.add(headGroup);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.12, 14), darkSteelMat);
+    neck.position.set(0, 0.05, 0);
+    headGroup.add(neck);
+
+    const helmDome = new THREE.Mesh(new THREE.SphereGeometry(0.205, 22, 20), steelMat);
+    helmDome.scale.set(0.96, 1.08, 1.02);
+    helmDome.position.set(0, 0.23, 0);
+    headGroup.add(helmDome);
+
+    const faceGuard = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.145, 0.22, 16), steelMat);
+    faceGuard.position.set(0, 0.15, 0.04);
+    headGroup.add(faceGuard);
+
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.028, 10, 24), goldMat);
     crown.rotation.x = Math.PI / 2;
-    crown.position.set(0, 1.82, 0);
-    group.add(crown);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.06), glowMat);
-    visor.position.set(0, 1.68, 0.19);
-    group.add(visor);
-    // Greatsword & shield
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, 0.14), steelMat);
-    blade.position.set(0.52, 1.24, 0.28);
-    blade.rotation.x = 0.22;
-    group.add(blade);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.12), goldMat);
-    guard.position.set(0.52, 0.72, 0.16);
-    group.add(guard);
-    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.07, 6), crimsonMat);
-    shield.rotation.x = Math.PI / 2;
-    shield.position.set(-0.46, 1.02, 0.24);
-    group.add(shield);
+    crown.position.set(0, 0.34, 0);
+    headGroup.add(crown);
+
+    const visorSlit = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.042, 0.06), glowMat);
+    visorSlit.position.set(0, 0.21, 0.185);
+    headGroup.add(visorSlit);
+
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.16, 0.05), goldMat);
+    noseBridge.position.set(0, 0.20, 0.205);
+    headGroup.add(noseBridge);
+
+    // Heroic Plume Crest on Greathelm
+    const crestMount = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.26), goldMat);
+    crestMount.position.set(0, 0.44, -0.02);
+    headGroup.add(crestMount);
+
+    const plume = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 14), capeMat);
+    plume.scale.set(0.32, 0.95, 1.55);
+    plume.position.set(0, 0.49, -0.14);
+    plume.rotation.x = -0.35;
+    headGroup.add(plume);
+
+    // Articulated Right Arm + Radiant Greatsword
+    const rightArmGroup = new THREE.Group();
+    rightArmGroup.position.set(0.40, 0.54, 0);
+    torsoGroup.add(rightArmGroup);
+
+    const rPauldron = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 14), goldMat);
+    rPauldron.scale.set(1.12, 0.92, 1.05);
+    rPauldron.position.set(0.03, 0.04, 0);
+    rightArmGroup.add(rPauldron);
+
+    const rUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.072, 0.30, 14), darkSteelMat);
+    rUpperArm.position.set(0.02, -0.16, 0);
+    rightArmGroup.add(rUpperArm);
+
+    const rElbow = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), goldMat);
+    rElbow.position.set(0.02, -0.31, 0);
+    rightArmGroup.add(rElbow);
+
+    const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.065, 0.28, 14), steelMat);
+    rForearm.position.set(0.02, -0.44, 0.08);
+    rForearm.rotation.x = -0.52;
+    rightArmGroup.add(rForearm);
+
+    const rGauntlet = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 12), goldMat);
+    rGauntlet.position.set(0.02, -0.56, 0.16);
+    rightArmGroup.add(rGauntlet);
+
+    // Radiant Greatsword attached to right hand
+    const swordGroup = new THREE.Group();
+    swordGroup.position.set(0.02, -0.56, 0.18);
+    swordGroup.rotation.x = 0.32;
+    rightArmGroup.add(swordGroup);
+
+    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.24, 10), leatherMat);
+    hilt.position.set(0, -0.02, 0);
+    swordGroup.add(hilt);
+
+    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), goldMat);
+    pommel.position.set(0, -0.15, 0);
+    swordGroup.add(pommel);
+
+    const crossguard = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.085), goldMat);
+    crossguard.position.set(0, 0.11, 0);
+    swordGroup.add(crossguard);
+
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.095, 1.12, 0.032), bladeEdgeMat);
+    blade.position.set(0, 0.70, 0);
+    swordGroup.add(blade);
+
+    const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.24, 4), bladeEdgeMat);
+    bladeTip.rotation.y = Math.PI / 4;
+    bladeTip.position.set(0, 1.38, 0);
+    swordGroup.add(bladeTip);
+
+    const bladeCore = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.96, 0.042), glowMat);
+    bladeCore.position.set(0, 0.66, 0);
+    swordGroup.add(bladeCore);
+
+    // Articulated Left Arm + Kite Shield
+    const leftArmGroup = new THREE.Group();
+    leftArmGroup.position.set(-0.40, 0.54, 0);
+    torsoGroup.add(leftArmGroup);
+
+    const lPauldron = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 14), goldMat);
+    lPauldron.scale.set(1.12, 0.92, 1.05);
+    lPauldron.position.set(-0.03, 0.04, 0);
+    leftArmGroup.add(lPauldron);
+
+    const lUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.072, 0.30, 14), darkSteelMat);
+    lUpperArm.position.set(-0.02, -0.16, 0);
+    leftArmGroup.add(lUpperArm);
+
+    const lElbow = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), goldMat);
+    lElbow.position.set(-0.02, -0.31, 0);
+    leftArmGroup.add(lElbow);
+
+    const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.065, 0.28, 14), steelMat);
+    lForearm.position.set(-0.02, -0.43, 0.10);
+    lForearm.rotation.x = -0.62;
+    leftArmGroup.add(lForearm);
+
+    // Sculpted Kite Shield
+    const shieldGroup = new THREE.Group();
+    shieldGroup.position.set(-0.11, -0.44, 0.22);
+    shieldGroup.rotation.y = -0.38;
+    leftArmGroup.add(shieldGroup);
+
+    const shieldBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.16, 0.065, 6), capeMat);
+    shieldBody.rotation.x = Math.PI / 2;
+    shieldBody.scale.set(0.95, 1.0, 1.38);
+    shieldGroup.add(shieldBody);
+
+    const shieldRim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.032, 8, 6), goldMat);
+    shieldRim.scale.set(0.95, 1.32, 1.0);
+    shieldRim.position.set(0, 0, 0.025);
+    shieldGroup.add(shieldRim);
+
+    const shieldBoss = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), goldMat);
+    shieldBoss.scale.set(1.0, 1.15, 0.55);
+    shieldBoss.position.set(0, 0.04, 0.055);
+    shieldGroup.add(shieldBoss);
+
+    const shieldGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), glowMat);
+    shieldGem.position.set(0, 0.04, 0.085);
+    shieldGroup.add(shieldGem);
+
+    group.userData.rig = {
+      pelvis: pelvisGroup,
+      torso: torsoGroup,
+      head: headGroup,
+      cape: capePivot,
+      rightArm: rightArmGroup,
+      leftArm: leftArmGroup,
+      sword: swordGroup,
+      shield: shieldGroup,
+      leftLeg: leftLegGroup,
+      rightLeg: rightLegGroup
+    };
 
     return group;
   }
 
-  function ensureScene(el, mode) {
-    if (!THREE || !el) return false;
+  /* --- Crisp High-Res 3D-Shaded Smooth Canvas Fallback --- */
+  function ensureFallbackCanvas(el, mode) {
+    if (!el || typeof document === 'undefined') return false;
     containerEl = el;
     stageMode = mode || 'paperdoll';
+    observeContainer(el);
 
-    const w = el.clientWidth || (stageMode === 'combat' ? 360 : 260);
-    const h = el.clientHeight || (stageMode === 'combat' ? 240 : 420);
+    if (!fallbackCanvas) {
+      fallbackCanvas = document.createElement('canvas');
+      fallbackCanvas.className = 'gdl-hero-3d-canvas-fallback';
+      fallbackCanvas.style.width = '100%';
+      fallbackCanvas.style.height = '100%';
+      fallbackCanvas.style.display = 'block';
+      fallbackCanvas.style.cursor = 'grab';
+      fallbackCanvas.addEventListener('pointerdown', (e) => {
+        if (stageMode === 'combat') return;
+        fallbackDragging = true;
+        fallbackLastX = e.clientX || 0;
+        fallbackCanvas.style.cursor = 'grabbing';
+      });
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('pointermove', (e) => {
+          if (!fallbackDragging) return;
+          const x = e.clientX || 0;
+          fallbackYaw += (x - fallbackLastX) * 0.012;
+          fallbackLastX = x;
+        });
+        window.addEventListener('pointerup', () => {
+          if (!fallbackDragging) return;
+          fallbackDragging = false;
+          if (fallbackCanvas) fallbackCanvas.style.cursor = 'grab';
+        });
+      }
+      try {
+        fallbackCtx = fallbackCanvas.getContext('2d');
+      } catch (_e) {
+        fallbackCtx = null;
+      }
+    }
+
+    if (fallbackCanvas.parentNode !== el) {
+      el.innerHTML = '';
+      el.appendChild(fallbackCanvas);
+    }
+    renderBackend = 'canvas3d';
+
+    const { w, h } = measureStage(el);
+    const drawW = w || (stageMode === 'combat' ? 360 : 260);
+    const drawH = h || (stageMode === 'combat' ? 240 : 420);
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
+    fallbackCanvas.width = Math.max(1, Math.round(drawW * dpr));
+    fallbackCanvas.height = Math.max(1, Math.round(drawH * dpr));
+    lastStageW = w;
+    lastStageH = h;
+    renderFallbackCanvas(0);
+    return true;
+  }
+
+  function renderFallbackCanvas(dt) {
+    if (!fallbackCanvas || !fallbackCtx) return;
+    const ctx = fallbackCtx;
+    const cw = fallbackCanvas.width;
+    const ch = fallbackCanvas.height;
+    if (cw <= 0 || ch <= 0) return;
+
+    if (dt > 0) animElapsed += dt;
+    const t = animElapsed;
+    const isAstral = activeModelId === 'model_b';
+
+    // Animation parameters
+    let bobY = Math.sin(t * 2.4) * 3.5;
+    let lungeX = 0;
+    let tilt = Math.sin(t * 1.1) * 0.03;
+    let swordRot = -0.35 + Math.sin(t * 2.4) * 0.06;
+    let shieldOffsetY = Math.sin(t * 2.4 + 1) * 2.5;
+    let capeSway = Math.sin(t * 3.1) * 8;
+    let spinScaleX = Math.cos(fallbackYaw);
+    let stride = 0;
+
+    if (activeAnimId === 'walk') {
+      bobY = -Math.abs(Math.sin(t * 7.0)) * 8;
+      stride = Math.sin(t * 7.0);
+      tilt = 0.07;
+      swordRot = -0.25 + stride * 0.22;
+      capeSway = 14 + Math.sin(t * 7.0) * 6;
+    } else if (activeAnimId === 'estocada') {
+      const p = Math.min(1, t / 0.72);
+      const lunge = Math.sin(p * Math.PI);
+      lungeX = lunge * 36;
+      tilt = lunge * 0.24;
+      swordRot = -0.35 + lunge * 1.45;
+      capeSway = 26 * lunge;
+      if (p >= 1) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    } else if (activeAnimId === 'giro') {
+      const p = Math.min(1, t / 0.95);
+      const spin = p < 0.2 ? -p * 2.0 : (p - 0.2) / 0.8;
+      spinScaleX = Math.cos(fallbackYaw + spin * Math.PI * 2.0);
+      bobY = -Math.sin(p * Math.PI) * 18;
+      swordRot = 1.15;
+      capeSway = 28 * Math.sin(p * Math.PI);
+      if (p >= 1) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    } else if (activeAnimId === 'derribo') {
+      const p = Math.min(1, t / 0.85);
+      const knock = Math.sin(p * Math.PI);
+      lungeX = -knock * 32;
+      bobY = -knock * 12;
+      tilt = -knock * 0.34;
+      swordRot = -1.1 * knock;
+      if (p >= 1) {
+        activeAnimId = 'idle';
+        animElapsed = 0;
+      }
+    } else if (activeAnimId === 'victory') {
+      bobY = -Math.abs(Math.sin(t * 4.0)) * 11;
+      swordRot = -1.35 + Math.sin(t * 4.0) * 0.14;
+      capeSway = Math.sin(t * 4.5) * 12;
+    }
+
+    ctx.save();
+    ctx.clearRect(0, 0, cw, ch);
+
+    const scale = Math.min(cw / 260, ch / 340);
+    const cx = cw * 0.5 + lungeX * scale;
+    const baseY = ch * 0.84;
+
+    // Glowing golden pedestal ring
+    ctx.save();
+    ctx.translate(cw * 0.5, baseY + 6 * scale);
+    const pedGrad = ctx.createRadialGradient(0, 0, 8 * scale, 0, 0, 74 * scale);
+    pedGrad.addColorStop(0, isAstral ? 'rgba(96, 165, 250, 0.32)' : 'rgba(240, 190, 79, 0.34)');
+    pedGrad.addColorStop(0.65, 'rgba(212, 168, 67, 0.16)');
+    pedGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = pedGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 74 * scale, 20 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = isAstral ? 'rgba(147, 197, 253, 0.65)' : 'rgba(240, 190, 79, 0.68)';
+    ctx.lineWidth = 2.2 * scale;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 56 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Warrior body transform (smooth volumetric 3D-shaded gradients)
+    ctx.translate(cx, baseY + bobY * scale);
+    ctx.scale(scale * (spinScaleX >= 0 ? Math.max(0.35, spinScaleX) : Math.min(-0.35, spinScaleX)), scale);
+    ctx.rotate(tilt);
+
+    const steelLight = isAstral ? '#7c93b8' : '#d5e4f2';
+    const steelMid = isAstral ? '#435573' : '#8da5be';
+    const steelDark = isAstral ? '#1d2738' : '#394a5e';
+    const goldLight = isAstral ? '#eef4ff' : '#ffe38f';
+    const goldDark = isAstral ? '#7d93b8' : '#b8821e';
+    const capeMain = isAstral ? '#1d4ed8' : '#a81c2c';
+    const capeDeep = isAstral ? '#0f2766' : '#570c16';
+    const glowHex = isAstral ? '#67e8f9' : '#7df9ff';
+
+    // Flowing Cape behind warrior
+    const capeGrad = ctx.createLinearGradient(-35, -185, 35 + capeSway, -20);
+    capeGrad.addColorStop(0, capeMain);
+    capeGrad.addColorStop(1, capeDeep);
+    ctx.fillStyle = capeGrad;
+    ctx.beginPath();
+    ctx.moveTo(-30, -182);
+    ctx.lineTo(30, -182);
+    ctx.quadraticCurveTo(46 + capeSway, -95, 52 + capeSway * 1.2, -16);
+    ctx.lineTo(-44 + capeSway * 0.4, -18);
+    ctx.quadraticCurveTo(-40, -95, -30, -182);
+    ctx.closePath();
+    ctx.fill();
+
+    function drawRoundedRect(x, y, w, h, r) {
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, r);
+        return;
+      }
+      const rad = Math.min(r, w / 2, h / 2);
+      ctx.moveTo(x + rad, y);
+      ctx.lineTo(x + w - rad, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+      ctx.lineTo(x + w, y + h - rad);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      ctx.lineTo(x + rad, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+      ctx.lineTo(x, y + rad);
+      ctx.quadraticCurveTo(x, y, x + rad, y);
+      ctx.closePath();
+    }
+
+    // Armored Legs & Greaves
+    [-1, 1].forEach((side) => {
+      const lx = side * 17 + side * stride * 8;
+      const legGrad = ctx.createLinearGradient(lx - 12, -95, lx + 12, -5);
+      legGrad.addColorStop(0, steelLight);
+      legGrad.addColorStop(0.5, steelMid);
+      legGrad.addColorStop(1, steelDark);
+      ctx.fillStyle = legGrad;
+      ctx.beginPath();
+      drawRoundedRect(lx - 10, -96, 20, 86, 8);
+      ctx.fill();
+
+      // Gold knee guard
+      const kneeGrad = ctx.createRadialGradient(lx - 2, -56, 2, lx, -54, 11);
+      kneeGrad.addColorStop(0, goldLight);
+      kneeGrad.addColorStop(1, goldDark);
+      ctx.fillStyle = kneeGrad;
+      ctx.beginPath();
+      ctx.arc(lx, -54, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Armored boot
+      ctx.fillStyle = steelDark;
+      ctx.beginPath();
+      drawRoundedRect(lx - 12, -16, 24, 14, 5);
+      ctx.fill();
+    });
+
+    // Sculpted Torso Cuirass
+    const torsoGrad = ctx.createLinearGradient(-32, -182, 34, -95);
+    torsoGrad.addColorStop(0, steelLight);
+    torsoGrad.addColorStop(0.45, steelMid);
+    torsoGrad.addColorStop(1, steelDark);
+    ctx.fillStyle = torsoGrad;
+    ctx.beginPath();
+    ctx.moveTo(-34, -180);
+    ctx.lineTo(34, -180);
+    ctx.lineTo(24, -96);
+    ctx.lineTo(-24, -96);
+    ctx.closePath();
+    ctx.fill();
+
+    // Belt & gold buckle
+    ctx.fillStyle = '#3b2416';
+    ctx.fillRect(-25, -106, 50, 12);
+    ctx.fillStyle = goldLight;
+    ctx.fillRect(-8, -107, 16, 14);
+
+    // Radiant chest emblem
+    ctx.fillStyle = glowHex;
+    ctx.shadowColor = glowHex;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(0, -158);
+    ctx.lineTo(10, -144);
+    ctx.lineTo(0, -130);
+    ctx.lineTo(-10, -144);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Golden Pauldrons
+    [-1, 1].forEach((side) => {
+      const px = side * 38;
+      const pGrad = ctx.createRadialGradient(px - 4, -182, 3, px, -174, 22);
+      pGrad.addColorStop(0, goldLight);
+      pGrad.addColorStop(1, goldDark);
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.ellipse(px, -174, 19, 15, side * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Greathelm + Plume + Glowing Visor
+    ctx.fillStyle = capeMain;
+    ctx.beginPath();
+    ctx.ellipse(-6, -238, 12, 24, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    const helmGrad = ctx.createRadialGradient(-6, -218, 4, 0, -210, 28);
+    helmGrad.addColorStop(0, steelLight);
+    helmGrad.addColorStop(0.55, steelMid);
+    helmGrad.addColorStop(1, steelDark);
+    ctx.fillStyle = helmGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, -210, 21, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crown trim
+    ctx.strokeStyle = goldLight;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-20, -222);
+    ctx.lineTo(20, -222);
+    ctx.stroke();
+
+    // Glowing Visor
+    ctx.fillStyle = glowHex;
+    ctx.shadowColor = glowHex;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    drawRoundedRect(-13, -212, 26, 6, 3);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Right Arm & Radiant Greatsword
+    ctx.save();
+    ctx.translate(42, -162);
+    ctx.rotate(swordRot);
+    ctx.fillStyle = steelMid;
+    ctx.beginPath();
+    drawRoundedRect(-7, 0, 14, 42, 6);
+    ctx.fill();
+
+    // Greatsword blade
+    const bladeGrad = ctx.createLinearGradient(0, -110, 12, 25);
+    bladeGrad.addColorStop(0, '#ffffff');
+    bladeGrad.addColorStop(0.5, glowHex);
+    bladeGrad.addColorStop(1, steelMid);
+    ctx.fillStyle = bladeGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -118);
+    ctx.lineTo(9, -92);
+    ctx.lineTo(7, 30);
+    ctx.lineTo(-7, 30);
+    ctx.lineTo(-9, -92);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crossguard
+    ctx.fillStyle = goldLight;
+    ctx.beginPath();
+    drawRoundedRect(-22, 26, 44, 9, 4);
+    ctx.fill();
+    ctx.restore();
+
+    // Left Arm & Kite Shield
+    ctx.save();
+    ctx.translate(-44, -124 + shieldOffsetY);
+    const shGrad = ctx.createLinearGradient(-22, -38, 24, 46);
+    shGrad.addColorStop(0, capeMain);
+    shGrad.addColorStop(1, capeDeep);
+    ctx.fillStyle = shGrad;
+    ctx.strokeStyle = goldLight;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-24, -34);
+    ctx.lineTo(24, -34);
+    ctx.lineTo(20, 16);
+    ctx.lineTo(0, 44);
+    ctx.lineTo(-20, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = goldLight;
+    ctx.beginPath();
+    ctx.arc(0, -4, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  /* --- Three.js WebGL Scene Setup --- */
+  function ensureScene(el, mode) {
+    if (!THREE || !el || webglFailed) return false;
+    containerEl = el;
+    stageMode = mode || 'paperdoll';
+    observeContainer(el);
+
+    const measured = measureStage(el);
+    const w = measured.w || (stageMode === 'combat' ? 360 : 260);
+    const h = measured.h || (stageMode === 'combat' ? 240 : 420);
 
     if (!renderer) {
-      scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
+      try {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
 
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
-      renderer.domElement.style.width = '100%';
-      renderer.domElement.style.height = '100%';
-      renderer.domElement.style.display = 'block';
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.domElement.style.width = '100%';
+        renderer.domElement.style.height = '100%';
+        renderer.domElement.style.display = 'block';
 
-      const hemi = new THREE.HemisphereLight(0xffe8c2, 0x1b1526, 1.45);
-      scene.add(hemi);
-      const keyLight = new THREE.DirectionalLight(0xffcf7a, 2.3);
-      keyLight.position.set(2.4, 4.2, 3.0);
-      scene.add(keyLight);
-      const rimLight = new THREE.DirectionalLight(0x61d7ff, 1.5);
-      rimLight.position.set(-2.8, 2.6, -2.5);
-      scene.add(rimLight);
-      const torchFill = new THREE.PointLight(0xff7722, 1.25, 8);
-      torchFill.position.set(-1.6, 1.2, 1.8);
-      scene.add(torchFill);
+        renderer.domElement.addEventListener('webglcontextlost', (e) => {
+          if (e && e.preventDefault) e.preventDefault();
+          webglFailed = true;
+          renderer = null;
+          if (containerEl) ensureFallbackCanvas(containerEl, stageMode);
+        });
 
-      const discGeo = new THREE.RingGeometry(0.52, 0.88, 32);
-      const discMat = new THREE.MeshBasicMaterial({
-        color: 0xd4a843,
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide
-      });
-      const disc = new THREE.Mesh(discGeo, discMat);
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.y = 0.01;
-      scene.add(disc);
+        const hemi = new THREE.HemisphereLight(0xffe8c2, 0x1b1526, 1.55);
+        scene.add(hemi);
+        const keyLight = new THREE.DirectionalLight(0xffd78a, 2.45);
+        keyLight.position.set(2.4, 4.4, 3.2);
+        scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight(0x61d7ff, 1.65);
+        rimLight.position.set(-2.8, 2.8, -2.6);
+        scene.add(rimLight);
+        const torchFill = new THREE.PointLight(0xff8433, 1.35, 9);
+        torchFill.position.set(-1.6, 1.3, 1.9);
+        scene.add(torchFill);
 
-      rootPivot = new THREE.Group();
-      scene.add(rootPivot);
+        const discGeo = new THREE.RingGeometry(0.52, 0.88, 36);
+        const discMat = new THREE.MeshBasicMaterial({
+          color: 0xd4a843,
+          transparent: true,
+          opacity: 0.48,
+          side: THREE.DoubleSide
+        });
+        const disc = new THREE.Mesh(discGeo, discMat);
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.y = 0.01;
+        scene.add(disc);
 
-      controls = new OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.08;
-      controls.enablePan = false;
-      controls.minDistance = 1.6;
-      controls.maxDistance = 6.5;
+        const innerDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(0.52, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0x1e293b,
+            transparent: true,
+            opacity: 0.35,
+            side: THREE.DoubleSide
+          })
+        );
+        innerDisc.rotation.x = -Math.PI / 2;
+        innerDisc.position.y = 0.005;
+        scene.add(innerDisc);
+
+        rootPivot = new THREE.Group();
+        scene.add(rootPivot);
+
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.enablePan = false;
+        controls.minDistance = 1.6;
+        controls.maxDistance = 6.5;
+      } catch (_webglErr) {
+        webglFailed = true;
+        renderer = null;
+        return false;
+      }
     }
+
+    renderBackend = 'webgl';
+    lastStageW = measured.w;
+    lastStageH = measured.h;
 
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -4301,34 +5132,84 @@ window.GDL_HERO_3D = (function () {
     return true;
   }
 
+  /* --- Articulated Procedural Motion (drives both Rigged PBR Knight & unrigged GLBs) --- */
+  function resetRigPose(rig) {
+    if (!rig) return;
+    rig.pelvis.position.set(0, 0.86, 0);
+    rig.pelvis.rotation.set(0, 0, 0);
+    rig.torso.rotation.set(0, 0, 0);
+    rig.head.rotation.set(0, 0, 0);
+    rig.cape.rotation.set(0, 0, 0);
+    rig.rightArm.rotation.set(0, 0, 0);
+    rig.leftArm.rotation.set(0, 0, 0);
+    rig.sword.rotation.set(0.32, 0, 0);
+    rig.shield.rotation.set(0, -0.38, 0);
+    rig.leftLeg.rotation.set(0, 0, 0);
+    rig.rightLeg.rotation.set(0, 0, 0);
+  }
+
   function applyProceduralMotion(dt) {
     if (!rootPivot || !currentModel) return;
     animElapsed += dt;
     const t = animElapsed;
     const baseYaw = stageMode === 'combat' ? Math.PI * 0.42 : 0;
+    const rig = currentModel.userData && currentModel.userData.rig;
 
     rootPivot.position.set(0, 0, 0);
     rootPivot.rotation.set(0, baseYaw, 0);
     rootPivot.scale.set(1, 1, 1);
+    resetRigPose(rig);
 
     if (activeAnimId === 'idle') {
-      rootPivot.position.y = Math.sin(t * 2.2) * 0.03;
-      rootPivot.rotation.y = baseYaw + Math.sin(t * 0.9) * 0.1;
+      const breath = Math.sin(t * 2.2);
+      rootPivot.position.y = breath * 0.025;
+      rootPivot.rotation.y = baseYaw + Math.sin(t * 0.85) * 0.09;
+      if (rig) {
+        rig.torso.rotation.x = breath * 0.03;
+        rig.rightArm.rotation.x = -0.22 + breath * 0.07;
+        rig.rightArm.rotation.z = -0.10 - breath * 0.03;
+        rig.leftArm.rotation.x = -0.35 - breath * 0.05;
+        rig.leftArm.rotation.z = 0.12;
+        rig.head.rotation.y = Math.sin(t * 0.7) * 0.12;
+        rig.cape.rotation.x = 0.08 + Math.sin(t * 2.8) * 0.07;
+      }
     } else if (activeAnimId === 'walk') {
-      rootPivot.position.y = Math.abs(Math.sin(t * 6.5)) * 0.085;
-      rootPivot.rotation.z = Math.sin(t * 6.5) * 0.05;
-      rootPivot.rotation.x = 0.08;
+      const stride = Math.sin(t * 6.5);
+      rootPivot.position.y = Math.abs(stride) * 0.08;
+      rootPivot.rotation.z = stride * 0.04;
+      rootPivot.rotation.x = 0.06;
+      if (rig) {
+        rig.leftLeg.rotation.x = stride * 0.52;
+        rig.rightLeg.rotation.x = -stride * 0.52;
+        rig.rightArm.rotation.x = stride * 0.45 - 0.15;
+        rig.leftArm.rotation.x = -stride * 0.35 - 0.25;
+        rig.torso.rotation.y = -stride * 0.14;
+        rig.cape.rotation.x = 0.28 + Math.abs(stride) * 0.14;
+      }
     } else if (activeAnimId === 'estocada') {
       const p = Math.min(1, t / 0.72);
       const lunge = Math.sin(p * Math.PI);
       if (stageMode === 'combat') {
-        rootPivot.position.x = lunge * 0.9;
+        rootPivot.position.x = lunge * 0.92;
       } else {
-        rootPivot.position.z = lunge * 0.65;
+        rootPivot.position.z = lunge * 0.68;
       }
-      rootPivot.position.y = Math.sin(p * Math.PI) * 0.06;
-      rootPivot.rotation.x = lunge * 0.26;
-      rootPivot.rotation.y = baseYaw - lunge * 0.35;
+      rootPivot.position.y = lunge * 0.05;
+      rootPivot.rotation.x = lunge * 0.18;
+      rootPivot.rotation.y = baseYaw - lunge * 0.28;
+      if (rig) {
+        // Dramatic wind-up -> explosive forward sword thrust -> recovery
+        const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
+        rig.torso.rotation.x = Math.max(0, thrust) * 0.32;
+        rig.torso.rotation.y = -thrust * 0.45;
+        rig.rightArm.rotation.x = -1.35 * Math.max(0, thrust) + (thrust < 0 ? 0.55 * -thrust : 0);
+        rig.sword.rotation.x = 0.32 + Math.max(0, thrust) * 1.1;
+        rig.leftArm.rotation.x = 0.42 * Math.max(0, thrust) - 0.25;
+        rig.leftArm.rotation.z = 0.28 * Math.max(0, thrust);
+        rig.rightLeg.rotation.x = -0.55 * lunge;
+        rig.leftLeg.rotation.x = 0.52 * lunge;
+        rig.cape.rotation.x = 0.55 * lunge;
+      }
       if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
@@ -4336,10 +5217,20 @@ window.GDL_HERO_3D = (function () {
     } else if (activeAnimId === 'giro') {
       const p = Math.min(1, t / 0.95);
       const ease = p < 0.2 ? -p * 2.0 : (p - 0.2) / 0.8;
+      const arc = Math.sin(p * Math.PI);
       rootPivot.rotation.y = baseYaw + ease * Math.PI * 2.0;
-      rootPivot.position.y = Math.sin(p * Math.PI) * 0.18;
-      if (stageMode === 'combat') rootPivot.position.x = Math.sin(p * Math.PI) * 0.7;
-      else rootPivot.position.z = Math.sin(p * Math.PI) * 0.28;
+      rootPivot.position.y = arc * 0.20;
+      if (stageMode === 'combat') rootPivot.position.x = arc * 0.72;
+      else rootPivot.position.z = arc * 0.28;
+      if (rig) {
+        rig.torso.rotation.x = 0.18 * arc;
+        rig.rightArm.rotation.z = -1.35 * arc;
+        rig.rightArm.rotation.x = -0.45 * arc;
+        rig.sword.rotation.x = 0.32 + 0.85 * arc;
+        rig.leftArm.rotation.x = -0.55 * arc;
+        rig.leftArm.rotation.z = 0.35 * arc;
+        rig.cape.rotation.x = 0.75 * arc;
+      }
       if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
@@ -4348,48 +5239,81 @@ window.GDL_HERO_3D = (function () {
       const p = Math.min(1, t / 0.85);
       const knock = Math.sin(p * Math.PI);
       if (stageMode === 'combat') {
-        rootPivot.position.x = -knock * 0.55;
-        rootPivot.rotation.z = knock * 0.38;
+        rootPivot.position.x = -knock * 0.58;
+        rootPivot.rotation.z = knock * 0.36;
       } else {
-        rootPivot.position.z = -knock * 0.55;
-        rootPivot.rotation.x = -knock * 0.52;
+        rootPivot.position.z = -knock * 0.58;
+        rootPivot.rotation.x = -knock * 0.48;
       }
       rootPivot.position.y = knock * 0.16;
+      if (rig) {
+        rig.torso.rotation.x = -0.42 * knock;
+        rig.head.rotation.x = -0.35 * knock;
+        rig.rightArm.rotation.z = -0.95 * knock;
+        rig.rightArm.rotation.x = -0.65 * knock;
+        rig.leftArm.rotation.x = -0.95 * knock;
+        rig.leftArm.rotation.z = 0.45 * knock;
+        rig.leftLeg.rotation.x = -0.38 * knock;
+        rig.rightLeg.rotation.x = -0.22 * knock;
+        rig.cape.rotation.x = -0.25 * knock;
+      }
       if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
       }
     } else if (activeAnimId === 'victory') {
-      rootPivot.position.y = Math.abs(Math.sin(t * 3.8)) * 0.12;
-      rootPivot.rotation.y = baseYaw + Math.sin(t * 2.0) * 0.45;
+      const bounce = Math.abs(Math.sin(t * 3.8));
+      rootPivot.position.y = bounce * 0.11;
+      rootPivot.rotation.y = baseYaw + Math.sin(t * 1.9) * 0.35;
+      if (rig) {
+        rig.torso.rotation.x = -0.10;
+        rig.rightArm.rotation.x = -2.45 + Math.sin(t * 7.6) * 0.12;
+        rig.rightArm.rotation.z = -0.22;
+        rig.sword.rotation.x = 0.18;
+        rig.leftArm.rotation.x = -0.52;
+        rig.leftArm.rotation.z = 0.34;
+        rig.cape.rotation.x = 0.25 + bounce * 0.22;
+      }
     }
   }
 
   function startRenderLoop() {
+    if (!shouldRunRenderLoop()) {
+      stopRenderLoop();
+      return;
+    }
     if (rafId || typeof requestAnimationFrame !== 'function') return;
-    lastTime = performance.now();
+    lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
     function tick(now) {
-      if (!isActive && !combatStageActive) {
+      if (!shouldRunRenderLoop()) {
         rafId = null;
         return;
       }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      if (mixer) {
-        mixer.update(dt);
-      }
-      if (!activeAction) {
-        applyProceduralMotion(dt);
-      } else if (rootPivot) {
-        rootPivot.position.set(0, 0, 0);
-        rootPivot.rotation.set(0, stageMode === 'combat' ? Math.PI * 0.42 : 0, 0);
+      // Per-frame size check: fixes hidden-tab 0x0 bug the instant the tab becomes visible
+      syncStageSize(false);
+
+      if (renderBackend === 'webgl') {
+        if (mixer) {
+          mixer.update(dt);
+        }
+        if (!activeAction) {
+          applyProceduralMotion(dt);
+        } else if (rootPivot) {
+          rootPivot.position.set(0, 0, 0);
+          rootPivot.rotation.set(0, stageMode === 'combat' ? Math.PI * 0.42 : 0, 0);
+        }
+
+        if (controls) controls.update();
+        if (renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+      } else if (renderBackend === 'canvas3d') {
+        renderFallbackCanvas(dt);
       }
 
-      if (controls) controls.update();
-      if (renderer && scene && camera) {
-        renderer.render(scene, camera);
-      }
       rafId = requestAnimationFrame(tick);
     }
     rafId = requestAnimationFrame(tick);
@@ -4400,6 +5324,10 @@ window.GDL_HERO_3D = (function () {
       cancelAnimationFrame(rafId);
     }
     rafId = null;
+  }
+
+  function pauseRenderLoop() {
+    stopRenderLoop();
   }
 
   function mountLoadedGltf(gltf, label, fallbackFlag = false) {
@@ -4441,11 +5369,12 @@ window.GDL_HERO_3D = (function () {
 
     const animCount = (gltf.animations && gltf.animations.length) || 0;
     if (fallbackFlag) {
-      setStatus('🧊 Caballero 3D activo — Pulsa «📂 Cargar .GLB» 1 vez para guardar tu modelo permanentemente');
+      setStatus('🛡️ Guerrero 3D activo — Pulsa «📂 Cargar .GLB» 1 vez para guardar tu modelo permanentemente');
     } else {
       setStatus(`✅ ${label} cargado (${animCount} anim. internas) — Guardado en tu navegador`);
     }
     playAnimation(activeAnimId);
+    syncStageSize(true);
   }
 
   function parseGlbBuffer(arrayBuffer) {
@@ -4501,40 +5430,62 @@ window.GDL_HERO_3D = (function () {
   async function loadModelById(modelId) {
     const entry = MODELS[modelId] || MODELS.model_a;
     activeModelId = entry.id;
+    const myToken = ++loadToken;
 
     if ((!isActive && !combatStageActive) || !containerEl) return false;
-    setStatus(`⏳ Cargando ${entry.label}...`);
+
+    // Guarantee immediate visibility even before Three.js finishes downloading
+    if (renderBackend === 'none') {
+      ensureFallbackCanvas(containerEl, stageMode);
+      startRenderLoop();
+    }
 
     try {
       await loadThreeModules();
-      ensureScene(containerEl, stageMode);
+      if (myToken !== loadToken || (!isActive && !combatStageActive) || !containerEl) return false;
+
+      const sceneOk = ensureScene(containerEl, stageMode);
+      if (!sceneOk) {
+        ensureFallbackCanvas(containerEl, stageMode);
+        startRenderLoop();
+        setStatus('🛡️ Guerrero 3D activo (Renderizado suave)');
+        return false;
+      }
+
+      // Immediately mount our articulated metallic PBR 3D Warrior so stage is NEVER blank
+      mountLoadedGltf(buildSmoothFallback3DKnight(entry.id), entry.label, true);
       startRenderLoop();
 
-      // 1. Check permanent browser IndexedDB cache first (instant, zero CORS!)
+      // Background check 1: permanent browser IndexedDB cache (instant, zero CORS)
       const cachedBuf = await idbGet(`model_${entry.id}`);
+      if (myToken !== loadToken) return false;
       if (cachedBuf) {
         const gltf = await parseGlbBuffer(cachedBuf);
+        if (myToken !== loadToken) return false;
         mountLoadedGltf(gltf, entry.label, false);
         await restoreCachedAnimations();
         return true;
       }
 
-      // 2. Try same-origin / local proxy / GitHub Release
+      // Background check 2: same-origin assets/models/ -> local proxy -> GitHub Release
       try {
         const gltf = await fetchGlbFromCandidates(getCandidateUrls(entry.file), (pct) => {
-          setStatus(`⏳ Cargando ${entry.label}: ${pct}%`);
+          if (myToken === loadToken) setStatus(`⏳ Cargando ${entry.label}: ${pct}%`);
         });
+        if (myToken !== loadToken) return false;
         mountLoadedGltf(gltf, entry.label, false);
         await restoreCachedAnimations();
         return true;
       } catch (_netErr) {
-        // 3. Render smooth 3D PBR Knight immediately (never pixelated!) + prompt to load .GLB once
-        if (!currentModel || isFallbackModel) {
-          mountLoadedGltf(buildSmoothFallback3DKnight(), 'Caballero 3D', true);
-        }
+        // Keep the heroic metallic PBR 3D Warrior mounted cleanly
         return false;
       }
     } catch (_err) {
+      if (myToken === loadToken && containerEl) {
+        ensureFallbackCanvas(containerEl, stageMode);
+        startRenderLoop();
+        setStatus('🛡️ Guerrero 3D activo (Modo compatible)');
+      }
       return false;
     }
   }
@@ -4543,10 +5494,16 @@ window.GDL_HERO_3D = (function () {
     if (!fileList || !fileList.length) return false;
     try {
       await loadThreeModules();
-      const stageEl = containerEl || document.getElementById('gdl-hero-3d-stage');
+      const stageEl = containerEl || (typeof document !== 'undefined' && document.getElementById('gdl-hero-3d-stage'));
       if (!stageEl) return false;
-      ensureScene(stageEl, stageMode);
+      if (!ensureScene(stageEl, stageMode)) {
+        ensureFallbackCanvas(stageEl, stageMode);
+        startRenderLoop();
+        setStatus('⚠️ WebGL no disponible para archivos .GLB en este navegador');
+        return false;
+      }
       startRenderLoop();
+      loadToken++;
 
       for (let i = 0; i < fileList.length; i++) {
         const file = fileList[i];
@@ -4602,11 +5559,13 @@ window.GDL_HERO_3D = (function () {
     activeAnimId = spec.id;
     animElapsed = 0;
 
-    const bar = document.getElementById('hero-3d-studio-bar');
-    if (bar && bar.querySelectorAll) {
-      bar.querySelectorAll('[data-hero-3d-anim]').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-hero-3d-anim') === activeAnimId);
-      });
+    if (typeof document !== 'undefined') {
+      const bar = document.getElementById('hero-3d-studio-bar');
+      if (bar && bar.querySelectorAll) {
+        bar.querySelectorAll('[data-hero-3d-anim]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-hero-3d-anim') === activeAnimId);
+        });
+      }
     }
 
     if (mixer && THREE && loadedClips[activeAnimId]) {
@@ -4636,17 +5595,24 @@ window.GDL_HERO_3D = (function () {
     isActive = true;
     combatStageActive = false;
     stageMode = 'paperdoll';
-    containerEl = stageEl || document.getElementById('gdl-hero-3d-stage');
+    containerEl = stageEl || (typeof document !== 'undefined' && document.getElementById('gdl-hero-3d-stage'));
     if (modelId && MODELS[modelId]) activeModelId = modelId;
     if (containerEl) {
       containerEl.classList.remove('hidden');
+      observeContainer(containerEl);
     }
-    if (typeof window !== 'undefined' && window.WebGLRenderingContext) {
-      if (!currentModel) {
-        loadModelById(activeModelId);
-      } else {
+
+    if (containerEl) {
+      if (renderBackend === 'webgl' && currentModel && renderer) {
         ensureScene(containerEl, 'paperdoll');
         startRenderLoop();
+        syncStageSize(true);
+      } else {
+        // Immediately render smooth 3D-shaded fallback canvas so stage is never blank,
+        // then upgrade to Three.js WebGL + PBR 3D Warrior / .glb in background
+        ensureFallbackCanvas(containerEl, 'paperdoll');
+        startRenderLoop();
+        loadModelById(activeModelId);
       }
     }
     return true;
@@ -4660,20 +5626,41 @@ window.GDL_HERO_3D = (function () {
     containerEl = stageEl;
     if (modelId && MODELS[modelId]) activeModelId = modelId;
     containerEl.classList.remove('hidden');
-    if (typeof window !== 'undefined' && window.WebGLRenderingContext) {
-      if (!currentModel) {
-        loadModelById(activeModelId);
-      } else {
-        ensureScene(containerEl, 'combat');
-        startRenderLoop();
-      }
+    observeContainer(containerEl);
+
+    if (renderBackend === 'webgl' && currentModel && renderer) {
+      ensureScene(containerEl, 'combat');
+      startRenderLoop();
+      syncStageSize(true);
+    } else {
+      ensureFallbackCanvas(containerEl, 'combat');
+      startRenderLoop();
+      loadModelById(activeModelId);
     }
     return true;
   }
 
   function unmountCombatStage() {
     combatStageActive = false;
-    if (!isActive) stopRenderLoop();
+    stageMode = 'paperdoll';
+    const heroStage = typeof document !== 'undefined' ? document.getElementById('gdl-hero-3d-stage') : null;
+    if (isActive && heroStage) {
+      containerEl = heroStage;
+      observeContainer(heroStage);
+      if (renderBackend === 'webgl' && renderer) {
+        ensureScene(heroStage, 'paperdoll');
+      } else if (renderBackend === 'canvas3d') {
+        ensureFallbackCanvas(heroStage, 'paperdoll');
+      }
+      syncStageSize(true);
+      if (shouldRunRenderLoop()) {
+        startRenderLoop();
+      } else {
+        stopRenderLoop();
+      }
+    } else {
+      stopRenderLoop();
+    }
   }
 
   function deactivate() {
@@ -4696,10 +5683,14 @@ window.GDL_HERO_3D = (function () {
     loadModelById,
     loadLocalFiles,
     playAnimation,
+    resize,
+    pauseRenderLoop,
     getActiveModelId: () => activeModelId,
     getActiveAnimationId: () => activeAnimId,
     isActive: () => isActive,
-    isCombatStageActive: () => combatStageActive
+    isCombatStageActive: () => combatStageActive,
+    getRenderBackend: () => renderBackend
   };
 })();
+
 

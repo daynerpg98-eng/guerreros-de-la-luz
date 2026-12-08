@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/asteria.css" />
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
 </head>
 <body>
   <!-- Hidden Reusable SVG Defs for 9-Slice Celtic Bronze Filigree, Gems & Runes -->
@@ -257,18 +258,16 @@
                     <img id="layer-helmet" class="paperdoll-layer" alt="Casco" style="z-index: 8; display: none;" />
                     <img id="layer-weapon" class="paperdoll-layer" alt="Arma Principal" style="z-index: 9; display: none;" />
                     <img id="layer-shield" class="paperdoll-layer" alt="Escudo" style="z-index: 10; display: none;" />
-                    <canvas id="gdl-hero-avatar-canvas" class="paperdoll-pixel-canvas pixel-art-canvas" width="260" height="420" title="Haz clic para probar animación de ataque" aria-label="Héroe Pixel-Art Procedural HD"></canvas>
-                    <div id="gdl-hero-3d-stage" class="hero-3d-stage hidden" data-testid="hero-3d-stage" aria-label="Visor 3D GLB del Personaje"></div>
+                    <canvas id="gdl-hero-avatar-canvas" class="paperdoll-pixel-canvas pixel-art-canvas" width="260" height="420" style="opacity:0;pointer-events:none" aria-label="Héroe Pixel-Art Procedural HD"></canvas>
+                    <div id="gdl-hero-3d-stage" class="hero-3d-stage" data-testid="hero-3d-stage" aria-label="Visor 3D GLB del Personaje"></div>
                   </div>
-                  <div class="paperdoll-pose-bar" id="paperdoll-pose-bar" role="group" aria-label="Animación del Héroe">
+                  <div class="paperdoll-pose-bar hidden" id="paperdoll-pose-bar" role="group" aria-label="Animación del Héroe" style="display:none">
                     <button class="pose-btn active" data-hero-pose="idle" title="Postura de Guardia (4 cuadros)">🛡️ Guardia</button>
                     <button class="pose-btn" data-hero-pose="attack" title="Secuencia de Embate (4 cuadros)">⚔️ Embate</button>
                     <button class="pose-btn" data-hero-pose="cast" title="Conjuro Arcano (4 cuadros)">🪄 Conjuro</button>
                     <button class="pose-btn" data-hero-pose="victory" title="Pose de Victoria (4 cuadros)">🏆 Victoria</button>
-                    <button class="pose-btn pose-eye-btn" id="btn-toggle-hide-helm" title="Mostrar / Ocultar Yelmo visualmente (conserva estadísticas)">👁️</button>
-                    <button class="pose-btn pose-3d-btn" id="btn-toggle-hero-3d" title="Alternar entre Héroe Pixel-Art y tu Modelo 3D (.glb)">🧊 3D</button>
                   </div>
-                  <div class="hero-3d-studio-bar hidden" id="hero-3d-studio-bar" data-testid="hero-3d-studio-bar">
+                  <div class="hero-3d-studio-bar" id="hero-3d-studio-bar" data-testid="hero-3d-studio-bar">
                     <div class="hero-3d-row">
                       <button class="pose-btn active" data-hero-3d-model="model_a" title="20261209041336_bec04d8c.glb">🗿 Modelo A</button>
                       <button class="pose-btn" data-hero-3d-model="model_b" title="20261209042329_f710477b.glb">🗿 Modelo B</button>

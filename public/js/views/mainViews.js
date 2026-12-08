@@ -30,6 +30,9 @@ window.GDL_MAIN_VIEWS = (function () {
     if (window.GDL_COMBAT_CANVAS && window.GDL_COMBAT_CANVAS.stopBattleLoop) {
       window.GDL_COMBAT_CANVAS.stopBattleLoop();
     }
+    if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.unmountCombatStage === 'function') {
+      window.GDL_HERO_3D.unmountCombatStage();
+    }
 
     const loc = ART.LOCATIONS.find((l) => l.id === state.world.currentLocation) || ART.LOCATIONS[0];
     const locCreatures = ART.CREATURES.filter((c) => c.loc === loc.id);
@@ -341,6 +344,9 @@ window.GDL_MAIN_VIEWS = (function () {
   function renderHuntingView(container, state, actions) {
     if (window.GDL_COMBAT_CANVAS && window.GDL_COMBAT_CANVAS.stopBattleLoop) {
       window.GDL_COMBAT_CANVAS.stopBattleLoop();
+    }
+    if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.unmountCombatStage === 'function') {
+      window.GDL_HERO_3D.unmountCombatStage();
     }
 
     const loc = ART.LOCATIONS.find((l) => l.id === state.world.currentLocation) || ART.LOCATIONS[0];
@@ -676,11 +682,16 @@ window.GDL_MAIN_VIEWS = (function () {
               <div class="asteria-bar-track skeuo-beveled-track"><div class="asteria-bar-fill valor" style="width:${furyPct}%"></div></div>
             </div>
 
-            <!-- 12-Slot Knight Paperdoll around Procedural HD Pixel-Art Avatar -->
+            <!-- 12-Slot Knight Paperdoll (3D-Only Hero Crest; preserves #gdl-combat-knight-canvas in DOM) -->
             <div class="ragdoll-grid-stage combat-mini-paperdoll">
               <div class="ragdoll-col">${combatLeftSlotsHtml}</div>
-              <div class="avatar-canvas-frame skeuo-cathedral-arch-frame combat-avatar-frame">
-                <canvas id="gdl-combat-knight-canvas" class="pixel-art-canvas" width="124" height="184"></canvas>
+              <div class="avatar-canvas-frame skeuo-cathedral-arch-frame combat-avatar-frame" style="position:relative">
+                <canvas id="gdl-combat-knight-canvas" class="pixel-art-canvas" width="124" height="184" style="opacity:0;pointer-events:none"></canvas>
+                <div class="combat-hero-3d-emblem" aria-label="Guerrero 3D Activo">
+                  <span class="combat-hero-3d-emblem-icon">🛡️</span>
+                  <strong>GUERRERO 3D</strong>
+                  <small>${(h.combatStyle || 'titan').toUpperCase()}</small>
+                </div>
               </div>
               <div class="ragdoll-col">${combatRightSlotsHtml}</div>
             </div>
@@ -723,13 +734,10 @@ window.GDL_MAIN_VIEWS = (function () {
               </div>
             </div>
 
-            <!-- Animated 60fps HTML5 Battle Canvas in Forged Bronze Frame (Renders Hero & Creature Full Sprites + Optional 3D GLB Hero Overlay) -->
+            <!-- Animated 60fps HTML5 Battle Canvas in Forged Bronze Frame (3D-Only Hero Stage Always Visible) -->
             <div class="combat-canvas-box skeuo-bronze-arena-frame" style="position:relative">
               <canvas id="gdl-battle-canvas" width="840" height="240"></canvas>
-              <div id="gdl-combat-hero-3d-stage" class="combat-hero-3d-stage ${h.appearance && h.appearance.renderMode === '3d' ? '' : 'hidden'}"></div>
-              <button class="pose-btn combat-3d-toggle-btn ${h.appearance && h.appearance.renderMode === '3d' ? 'active' : ''}" id="btn-combat-toggle-3d" title="Alternar Héroe 3D GLB / Pixel-Art en Combate">
-                ${h.appearance && h.appearance.renderMode === '3d' ? '🧊 3D Activo' : '🧊 Activar 3D'}
-              </button>
+              <div id="gdl-combat-hero-3d-stage" class="combat-hero-3d-stage" data-testid="combat-hero-3d-stage"></div>
             </div>
 
             <!-- Redesigned Skills Deck: Postures + Grimoire Magic Spell Slots -->
@@ -881,21 +889,15 @@ window.GDL_MAIN_VIEWS = (function () {
     window.GDL_COMBAT_CANVAS.renderBattleCanvas('gdl-battle-canvas', combatState, loc);
 
     const combat3dEl = container.querySelector('#gdl-combat-hero-3d-stage');
-    const isHero3d = Boolean(h.appearance && h.appearance.renderMode === '3d');
-    if (window.GDL_HERO_3D) {
-      if (isHero3d && combat3dEl) {
-        window.GDL_HERO_3D.mountCombatStage(combat3dEl, (h.appearance && h.appearance.model3dId) || 'model_a');
-      } else if (window.GDL_HERO_3D.unmountCombatStage) {
-        window.GDL_HERO_3D.unmountCombatStage();
+    const active3dModel = (h.appearance && h.appearance.model3dId) || 'model_a';
+    if (window.GDL_HERO_3D && combat3dEl) {
+      combat3dEl.classList.remove('hidden');
+      if (typeof window.GDL_HERO_3D.mountCombatStage === 'function') {
+        window.GDL_HERO_3D.mountCombatStage(combat3dEl, active3dModel);
       }
-    }
-    const combat3dBtn = container.querySelector('#btn-combat-toggle-3d');
-    if (combat3dBtn) {
-      combat3dBtn.addEventListener('click', () => {
-        if (actions.setHeroAppearance) {
-          actions.setHeroAppearance('renderMode', isHero3d ? '2d' : '3d');
-        }
-      });
+      if (typeof window.GDL_HERO_3D.resize === 'function') {
+        window.GDL_HERO_3D.resize();
+      }
     }
 
     const cureBtn = container.querySelector('#btn-combat-cure-injury');
@@ -987,6 +989,9 @@ window.GDL_MAIN_VIEWS = (function () {
     window.GDL_HUNTING_CANVAS.stopHuntingCanvas();
     if (window.GDL_COMBAT_CANVAS && window.GDL_COMBAT_CANVAS.stopBattleLoop) {
       window.GDL_COMBAT_CANVAS.stopBattleLoop();
+    }
+    if (window.GDL_HERO_3D && typeof window.GDL_HERO_3D.unmountCombatStage === 'function') {
+      window.GDL_HERO_3D.unmountCombatStage();
     }
 
     const curLoc = ART.LOCATIONS.find((l) => l.id === state.world.currentLocation) || ART.LOCATIONS[0];
