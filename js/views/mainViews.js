@@ -723,9 +723,13 @@ window.GDL_MAIN_VIEWS = (function () {
               </div>
             </div>
 
-            <!-- Animated 60fps HTML5 Battle Canvas in Forged Bronze Frame (Renders Hero & Creature Full Sprites) -->
-            <div class="combat-canvas-box skeuo-bronze-arena-frame">
+            <!-- Animated 60fps HTML5 Battle Canvas in Forged Bronze Frame (Renders Hero & Creature Full Sprites + Optional 3D GLB Hero Overlay) -->
+            <div class="combat-canvas-box skeuo-bronze-arena-frame" style="position:relative">
               <canvas id="gdl-battle-canvas" width="840" height="240"></canvas>
+              <div id="gdl-combat-hero-3d-stage" class="combat-hero-3d-stage ${h.appearance && h.appearance.renderMode === '3d' ? '' : 'hidden'}"></div>
+              <button class="pose-btn combat-3d-toggle-btn ${h.appearance && h.appearance.renderMode === '3d' ? 'active' : ''}" id="btn-combat-toggle-3d" title="Alternar Héroe 3D GLB / Pixel-Art en Combate">
+                ${h.appearance && h.appearance.renderMode === '3d' ? '🧊 3D Activo' : '🧊 Activar 3D'}
+              </button>
             </div>
 
             <!-- Redesigned Skills Deck: Postures + Grimoire Magic Spell Slots -->
@@ -875,6 +879,24 @@ window.GDL_MAIN_VIEWS = (function () {
       }
     }
     window.GDL_COMBAT_CANVAS.renderBattleCanvas('gdl-battle-canvas', combatState, loc);
+
+    const combat3dEl = container.querySelector('#gdl-combat-hero-3d-stage');
+    const isHero3d = Boolean(h.appearance && h.appearance.renderMode === '3d');
+    if (window.GDL_HERO_3D) {
+      if (isHero3d && combat3dEl) {
+        window.GDL_HERO_3D.mountCombatStage(combat3dEl, (h.appearance && h.appearance.model3dId) || 'model_a');
+      } else if (window.GDL_HERO_3D.unmountCombatStage) {
+        window.GDL_HERO_3D.unmountCombatStage();
+      }
+    }
+    const combat3dBtn = container.querySelector('#btn-combat-toggle-3d');
+    if (combat3dBtn) {
+      combat3dBtn.addEventListener('click', () => {
+        if (actions.setHeroAppearance) {
+          actions.setHeroAppearance('renderMode', isHero3d ? '2d' : '3d');
+        }
+      });
+    }
 
     const cureBtn = container.querySelector('#btn-combat-cure-injury');
     if (cureBtn) {

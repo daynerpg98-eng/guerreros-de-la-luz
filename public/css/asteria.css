@@ -4125,4 +4125,28 @@ canvas.inv-icon-img {
   color: #ffffff !important;
 }
 
+.combat-hero-3d-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.combat-hero-3d-stage.hidden {
+  display: none !important;
+}
+
+.combat-3d-toggle-btn {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 12;
+  font-size: 10px !important;
+  padding: 3px 8px !important;
+}
+
+
 

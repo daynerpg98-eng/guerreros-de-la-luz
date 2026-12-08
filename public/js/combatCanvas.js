@@ -143,6 +143,15 @@ window.GDL_COMBAT_CANVAS = (function () {
      DRAW HD PROCEDURAL PIXEL-ART HERO KNIGHT IN BATTLE STANCE (NO STATIC JPG)
      ------------------------------------------------------------------------ */
   function drawHeroCombatant(ctx, x, y, now, combatState, stanceColor) {
+    if (
+      typeof window !== 'undefined' &&
+      window.WebGLRenderingContext &&
+      window.GDL_HERO_3D &&
+      typeof window.GDL_HERO_3D.isCombatStageActive === 'function' &&
+      window.GDL_HERO_3D.isCombatStageActive()
+    ) {
+      return;
+    }
     const appState =
       window.GDL_APP && typeof window.GDL_APP.getState === 'function'
         ? window.GDL_APP.getState()
