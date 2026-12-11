@@ -5292,54 +5292,52 @@ window.GDL_HERO_3D = (function () {
             `#include <begin_vertex>
             {
               float h = clamp((position.y - uMinY) / max(0.001, uHeight), 0.0, 1.0);
-              float nx = (position.x - uCenterX) / max(0.001, uWidth * 0.5);
-              // Keep boots firmly planted on the pedestal (zero foot-sliding!)
-              float bodyMask = smoothstep(0.10, 0.30, h);
-              float upperMask = smoothstep(0.42, 0.76, h);
-              float chestBell = exp(-pow((h - 0.66) / 0.14, 2.0));
-              float headMask = smoothstep(0.80, 0.90, h);
+              // Keep boots firmly planted on the pedestal (zero foot-sliding, zero rubbery armor stretching)
+              float bodyMask = smoothstep(0.14, 0.42, h);
+              float upperMask = smoothstep(0.46, 0.78, h);
+              float chestMask = smoothstep(0.54, 0.74, h) * (1.0 - smoothstep(0.76, 0.88, h));
+              float headMask = smoothstep(0.82, 0.92, h);
 
-              // Separate lateral masks for Knight's Right Arm (nx < -0.45) & Left Arm (nx > 0.45)
-              float armYMask = smoothstep(0.34, 0.46, h) * (1.0 - smoothstep(0.72, 0.84, h));
-              float rightArmMask = smoothstep(-0.38, -0.68, nx) * armYMask;
-              float leftArmMask = smoothstep(0.38, 0.68, nx) * armYMask;
-              float forearmMask = smoothstep(0.60, 0.36, h); // stronger toward wrists/hands
+              // 1. Subtle natural breathing rise (no ballooning of steel armor)
+              transformed.y += uBreath * upperMask * uHeight * 0.0065;
+              transformed.z += uBreath * chestMask * uHeight * 0.0045;
 
-              // 1. Expressive ribcage breathing expansion + shoulder rise
-              transformed += normal * (uBreath * chestBell * uHeight * 0.026);
-              transformed.y += uBreath * upperMask * uHeight * 0.018;
+              // 2. Subtle grounded weight shift & forward/back posture lean
+              transformed.x += uSway * bodyMask * uHeight * 0.011;
+              transformed.z += uLean * bodyMask * uHeight * 0.026;
 
-              // 2. Natural martial stance arm poise (breaks stiff statue A-pose!) + combat swings
-              transformed.z += rightArmMask * (0.045 + uRightArmSwing * 0.16) * (0.45 + 0.55 * forearmMask) * uHeight;
-              transformed.y += rightArmMask * (0.015 + max(0.0, uRightArmSwing) * 0.10) * forearmMask * uHeight;
-              transformed.z += leftArmMask * (0.055 + uLeftArmGuard * 0.12) * (0.45 + 0.55 * forearmMask) * uHeight;
-              transformed.y += leftArmMask * (0.018 + uLeftArmGuard * 0.06) * forearmMask * uHeight;
-
-              // 3. Natural martial weight shift & forward/backward combat lean
-              transformed.x += uSway * bodyMask * uHeight * 0.042;
-              transformed.z += uLean * bodyMask * uHeight * 0.11;
-
-              // 4. Organic spine twist + alive independent head look-around & chin nod
-              float ang = uTwist * upperMask + uHeadTurn * headMask;
+              // 3. Gentle spine twist & natural micro head scan (never corkscrews)
+              float ang = clamp(uTwist * upperMask + uHeadTurn * headMask, -0.18, 0.18);
               float cA = cos(ang);
               float sA = sin(ang);
               float rx = (transformed.x - uCenterX) * cA - (transformed.z - uCenterZ) * sA + uCenterX;
               float rz = (transformed.x - uCenterX) * sA + (transformed.z - uCenterZ) * cA + uCenterZ;
               transformed.x = rx;
               transformed.z = rz;
-              transformed.z += uHeadNod * headMask * uHeight * 0.035;
 
-              // 5. Flowing Gothic wind ripple on back cape / lower tabard cloth
-              float backCloth = smoothstep(uCenterZ - 0.01, uCenterZ - 0.15, position.z) * smoothstep(0.10, 0.28, h) * (1.0 - smoothstep(0.66, 0.84, h));
-              float wave = sin(uLifeTime * 3.1 - h * 7.8 + position.x * 4.2) * 0.032 * uCapeWind;
+              // 4. Delicate wind ripple restricted to back cape/tabard cloth
+              float backCloth = smoothstep(uCenterZ - 0.03, uCenterZ - 0.16, position.z) * smoothstep(0.12, 0.30, h) * (1.0 - smoothstep(0.64, 0.80, h));
+              float wave = sin(uLifeTime * 2.6 - h * 6.5 + position.x * 3.5) * 0.012 * uCapeWind;
               transformed.z += wave * backCloth * uHeight;
-              transformed.x += cos(uLifeTime * 2.2 - h * 5.2) * 0.018 * uCapeWind * backCloth * uHeight;
+              transformed.x += cos(uLifeTime * 1.9 - h * 4.5) * 0.007 * uCapeWind * backCloth * uHeight;
             }`
           );
         };
         mat.needsUpdate = true;
       });
     });
+  }
+
+  function dampVal(cur, target, lambda, dt) {
+    return cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+  }
+
+  function dampRot(obj, tx, ty, tz, lambda, dt) {
+    if (!obj) return;
+    const f = 1 - Math.exp(-lambda * dt);
+    obj.rotation.x += (tx - obj.rotation.x) * f;
+    obj.rotation.y += (ty - obj.rotation.y) * f;
+    obj.rotation.z += (tz - obj.rotation.z) * f;
   }
 
   function dampBone(bone, dx, dy, dz, lambda, dt) {
@@ -5351,7 +5349,23 @@ window.GDL_HERO_3D = (function () {
     bone.rotation.z += (br.z + dz - bone.rotation.z) * f;
   }
 
-  /* --- Articulated & Living Organic Motion (drives Rigged GLBs, Unrigged GLBs via GPU Shader, and PBR Knight) --- */
+  function clamp01(x) {
+    return x < 0 ? 0 : x > 1 ? 1 : x;
+  }
+  function easeInOutSine(x) {
+    const t = clamp01(x);
+    return -(Math.cos(Math.PI * t) - 1) * 0.5;
+  }
+  function easeOutCubic(x) {
+    const t = 1 - clamp01(x);
+    return 1 - t * t * t;
+  }
+  function easeInOutCubic(x) {
+    const t = clamp01(x);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  /* --- Fluid, Weighty, Discontinuity-Free Motion Engine (Rigged GLB + Unrigged GLB + PBR Knight) --- */
   function resetRigPose(rig) {
     if (!rig) return;
     rig.pelvis.position.set(0, 0.86, 0);
@@ -5369,293 +5383,354 @@ window.GDL_HERO_3D = (function () {
 
   function applyProceduralMotion(dt) {
     if (!rootPivot || !currentModel) return;
-    animElapsed += dt;
-    lifeClock += dt;
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+    animElapsed += safeDt;
+    lifeClock += safeDt;
     const t = animElapsed;
     const lt = lifeClock;
     const baseYaw = stageMode === 'combat' ? Math.PI * 0.42 : 0;
     const rig = currentModel.userData && currentModel.userData.rig;
 
-    // Rich multi-frequency organic living rhythms (never robotic!)
-    const breathWave = Math.sin(lt * 2.15) * 0.78 + Math.sin(lt * 4.3) * 0.16;
-    const weightShift = Math.sin(lt * 0.82) * 0.85 + Math.sin(lt * 1.55) * 0.22;
-    const headScan = Math.sin(lt * 0.58) * 0.20 + Math.sin(lt * 1.27) * 0.05;
-    const headNod = Math.sin(lt * 0.92 + 0.6) * 0.08;
+    // Calm, organic living idle rhythms
+    const breath = Math.sin(lt * 1.85) * 0.85 + Math.sin(lt * 3.7) * 0.15;
+    const sway = Math.sin(lt * 0.72);
+    const headScan = Math.sin(lt * 0.48) * 0.09;
+    const headNod = Math.sin(lt * 0.85 + 0.5) * 0.035;
 
-    livingUniforms.uLifeTime.value = lt;
-    livingUniforms.uBreath.value = breathWave;
-    livingUniforms.uSway.value = weightShift;
-    livingUniforms.uLean.value = Math.sin(lt * 1.05) * 0.10;
-    livingUniforms.uTwist.value = Math.sin(lt * 0.76) * 0.12;
-    livingUniforms.uHeadTurn.value = headScan;
-    livingUniforms.uHeadNod.value = headNod;
-    livingUniforms.uRightArmSwing.value = breathWave * 0.22;
-    livingUniforms.uLeftArmGuard.value = 0.25 + breathWave * 0.15;
-    livingUniforms.uCapeWind.value = 1.15;
+    // Target transforms (damped smoothly every frame -> zero snaps!)
+    let rootX = 0;
+    let rootY = 0;
+    let rootZ = 0;
+    let rootRotX = 0;
+    let rootRotY = baseYaw + sway * 0.035;
+    let rootRotZ = 0;
+    let instantYaw = false;
 
-    rootPivot.position.set(0, 0, 0);
-    rootPivot.rotation.set(0, baseYaw, 0);
-    rootPivot.scale.set(1, 1, 1);
-    resetRigPose(rig);
+    // Shader targets (subtle, rigid-armor-safe)
+    let shBreath = breath;
+    let shSway = sway;
+    let shLean = Math.sin(lt * 0.9) * 0.08;
+    let shTwist = Math.sin(lt * 0.65) * 0.05;
+    let shHead = headScan;
+    let shCape = 1.0;
 
-    let skel = {
-      hipsY: 0, hipsRotY: 0.08 + weightShift * 0.06, hipsRotZ: weightShift * 0.03,
-      spineX: 0.05 + breathWave * 0.055, spineY: weightShift * 0.07, spineZ: -weightShift * 0.025,
-      headX: headNod, headY: headScan,
-      rArmX: -0.34 + breathWave * 0.08, rArmY: -0.12, rArmZ: 0.18 - breathWave * 0.04,
-      rForeX: -0.58 + breathWave * 0.06,
-      lArmX: -0.44 - breathWave * 0.06, lArmY: 0.22, lArmZ: -0.22 + breathWave * 0.04,
-      lForeX: -0.72,
-      lLegX: -0.10, lKneeX: 0.18, rLegX: 0.08, rKneeX: 0.14
-    };
+    // Fallback PBR 3D Knight target joint angles (combat-ready natural guard)
+    let pY = 0.86 + breath * 0.010;
+    let pRotY = sway * 0.03;
+    let tRotX = 0.04 + breath * 0.025;
+    let tRotY = sway * 0.05;
+    let tRotZ = -sway * 0.015;
+    let hRotX = headNod;
+    let hRotY = headScan * 1.25;
+    let cRotX = 0.08 + Math.sin(lt * 2.2) * 0.06;
+    let rArmX = -0.22 + breath * 0.05;
+    let rArmY = -0.06;
+    let rArmZ = -0.09 - breath * 0.02;
+    let swRotX = 0.30 + breath * 0.03;
+    let swRotY = 0;
+    let lArmX = -0.34 - breath * 0.035;
+    let lArmY = 0.14;
+    let lArmZ = 0.12;
+    let shRotY = -0.36;
+    let lLegX = -0.05;
+    let rLegX = 0.05;
 
-    if (activeAnimId === 'idle') {
-      rootPivot.rotation.y = baseYaw + weightShift * 0.05;
-      if (rig) {
-        rig.pelvis.position.y = 0.86 + breathWave * 0.015;
-        rig.torso.rotation.x = breathWave * 0.04;
-        rig.torso.rotation.y = weightShift * 0.07;
-        rig.rightArm.rotation.x = -0.24 + breathWave * 0.09;
-        rig.rightArm.rotation.z = -0.10 - breathWave * 0.04;
-        rig.leftArm.rotation.x = -0.36 - breathWave * 0.06;
-        rig.leftArm.rotation.z = 0.14;
-        rig.head.rotation.y = headScan * 1.15;
-        rig.head.rotation.x = headNod;
-        rig.cape.rotation.x = 0.08 + Math.sin(lt * 2.6) * 0.09;
-      }
-    } else if (activeAnimId === 'walk') {
-      const stride = Math.sin(t * 6.5);
-      rootPivot.position.y = Math.abs(stride) * 0.065;
-      rootPivot.rotation.z = stride * 0.035;
-      livingUniforms.uLean.value = 0.30;
-      livingUniforms.uTwist.value = -stride * 0.24;
-      livingUniforms.uSway.value = stride * 1.1;
-      livingUniforms.uRightArmSwing.value = stride * 0.75;
-      livingUniforms.uLeftArmGuard.value = -stride * 0.45;
-      livingUniforms.uCapeWind.value = 2.4;
-      skel.hipsY = Math.abs(stride) * 0.04;
-      skel.spineX = 0.14;
-      skel.spineY = -stride * 0.22;
-      skel.lLegX = stride * 0.55;
-      skel.lKneeX = Math.max(0, -stride) * 0.65 + 0.1;
-      skel.rLegX = -stride * 0.55;
-      skel.rKneeX = Math.max(0, stride) * 0.65 + 0.1;
-      skel.rArmX = -0.25 + stride * 0.55;
-      skel.lArmX = -0.35 - stride * 0.45;
-      if (rig) {
-        rig.leftLeg.rotation.x = stride * 0.52;
-        rig.rightLeg.rotation.x = -stride * 0.52;
-        rig.rightArm.rotation.x = stride * 0.45 - 0.15;
-        rig.leftArm.rotation.x = -stride * 0.35 - 0.25;
-        rig.torso.rotation.y = -stride * 0.14;
-        rig.cape.rotation.x = 0.28 + Math.abs(stride) * 0.14;
-      }
-      if (t > 2.2) {
+    // Safe subtle spine/head targets for rigged .GLBs (never contorts arms across differing bone axes)
+    let skelSpineX = breath * 0.035;
+    let skelSpineY = sway * 0.045;
+    let skelHeadX = headNod;
+    let skelHeadY = headScan;
+
+    if (activeAnimId === 'walk') {
+      const dur = 2.0;
+      const p = clamp01(t / dur);
+      const env = easeInOutSine(clamp01(p / 0.16)) * easeInOutSine(clamp01((1 - p) / 0.18));
+      const stride = Math.sin(t * 5.6) * env;
+      const stepLift = (1 - Math.cos(t * 11.2)) * 0.5 * env;
+      rootY = stepLift * 0.038;
+      rootRotX = 0.06 * env;
+      rootRotZ = stride * 0.025;
+      shLean = 0.22 * env;
+      shTwist = -stride * 0.12;
+      shSway = stride * 0.65;
+      shCape = 1.0 + 1.1 * env;
+      pY = 0.86 + stepLift * 0.03;
+      tRotX = 0.08 * env;
+      tRotY = -stride * 0.12;
+      lLegX = stride * 0.44;
+      rLegX = -stride * 0.44;
+      rArmX = -0.18 + stride * 0.36;
+      lArmX = -0.28 - stride * 0.28;
+      cRotX = 0.14 + 0.18 * env + stepLift * 0.08;
+      skelSpineX = 0.07 * env;
+      skelSpineY = -stride * 0.08;
+      if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
       }
     } else if (activeAnimId === 'estocada') {
-      const p = Math.min(1, t / 0.72);
-      const lunge = Math.sin(p * Math.PI);
-      const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
-      if (stageMode === 'combat') rootPivot.position.x = lunge * 0.92;
-      else rootPivot.position.z = lunge * 0.42;
-      rootPivot.position.y = lunge * 0.04;
-      rootPivot.rotation.y = baseYaw - thrust * 0.28;
-      livingUniforms.uLean.value = thrust * 0.95;
-      livingUniforms.uTwist.value = -thrust * 0.55;
-      livingUniforms.uRightArmSwing.value = thrust * 1.45;
-      livingUniforms.uLeftArmGuard.value = lunge * 0.9;
-      livingUniforms.uCapeWind.value = 3.0;
-      skel.spineX = 0.36 * Math.max(0, thrust);
-      skel.spineY = -0.52 * thrust;
-      skel.rArmX = -1.45 * Math.max(0, thrust) + (thrust < 0 ? 0.65 * -thrust : 0);
-      skel.rForeX = -0.20;
-      skel.lArmX = -0.85 * lunge;
-      skel.lLegX = -0.45 * lunge;
-      skel.rLegX = 0.48 * lunge;
-      if (rig) {
-        rig.torso.rotation.x = Math.max(0, thrust) * 0.32;
-        rig.torso.rotation.y = -thrust * 0.45;
-        rig.rightArm.rotation.x = -1.35 * Math.max(0, thrust) + (thrust < 0 ? 0.55 * -thrust : 0);
-        rig.sword.rotation.x = 0.32 + Math.max(0, thrust) * 1.1;
-        rig.leftArm.rotation.x = 0.42 * Math.max(0, thrust) - 0.25;
-        rig.leftArm.rotation.z = 0.28 * Math.max(0, thrust);
-        rig.rightLeg.rotation.x = -0.55 * lunge;
-        rig.leftLeg.rotation.x = 0.52 * lunge;
-        rig.cape.rotation.x = 0.55 * lunge;
+      const dur = 0.80;
+      const p = clamp01(t / dur);
+      // C1-continuous 3-phase strike: windup (0->0.24) -> strike (0.24->0.50) -> recover (0.50->1.0)
+      let thrust;
+      if (p < 0.24) {
+        thrust = -0.35 * easeInOutSine(p / 0.24);
+      } else if (p < 0.50) {
+        thrust = -0.35 + 1.35 * easeInOutSine((p - 0.24) / 0.26);
+      } else {
+        thrust = 1.0 - easeInOutSine((p - 0.50) / 0.50);
       }
+      const fwd = Math.max(0, thrust);
+      const wind = Math.max(0, -thrust);
+      const arc = Math.sin(p * Math.PI);
+
+      if (stageMode === 'combat') rootX = thrust * 0.68;
+      else rootZ = thrust * 0.30;
+      rootY = -fwd * 0.04 + arc * 0.025;
+      rootRotX = thrust * 0.14;
+      rootRotY = baseYaw - thrust * 0.24;
+      shLean = thrust * 0.45;
+      shTwist = -thrust * 0.15;
+      shCape = 1.0 + arc * 1.5;
+
+      pY = 0.86 - fwd * 0.06;
+      tRotX = 0.04 + fwd * 0.24 - wind * 0.10;
+      tRotY = -thrust * 0.34;
+      rArmX = -0.22 - fwd * 1.08 + wind * 0.65;
+      rArmZ = -0.09 - wind * 0.18;
+      swRotX = 0.30 + fwd * 0.92 - wind * 0.22;
+      lArmX = -0.34 + fwd * 0.22 - wind * 0.15;
+      lArmZ = 0.12 + fwd * 0.22;
+      shRotY = -0.36 - fwd * 0.28;
+      rLegX = -0.38 * fwd + 0.12 * wind;
+      lLegX = 0.36 * fwd - 0.10 * wind;
+      cRotX = 0.10 + fwd * 0.36;
+      skelSpineX = thrust * 0.10;
+      skelSpineY = -thrust * 0.12;
       if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
       }
     } else if (activeAnimId === 'giro') {
-      const p = Math.min(1, t / 0.95);
-      const ease = p < 0.2 ? -p * 2.0 : (p - 0.2) / 0.8;
-      const arc = Math.sin(p * Math.PI);
-      rootPivot.rotation.y = baseYaw + ease * Math.PI * 2.0;
-      rootPivot.position.y = arc * 0.16;
-      if (stageMode === 'combat') rootPivot.position.x = arc * 0.72;
-      else rootPivot.position.z = arc * 0.22;
-      livingUniforms.uLean.value = arc * 0.5;
-      livingUniforms.uTwist.value = arc * 0.65;
-      livingUniforms.uRightArmSwing.value = arc * 1.3;
-      livingUniforms.uCapeWind.value = 3.8;
-      skel.spineX = 0.24 * arc;
-      skel.rArmZ = 1.25 * arc;
-      skel.rArmX = -0.75 * arc;
-      skel.lArmX = -0.75 * arc;
-      if (rig) {
-        rig.torso.rotation.x = 0.18 * arc;
-        rig.rightArm.rotation.z = -1.35 * arc;
-        rig.rightArm.rotation.x = -0.45 * arc;
-        rig.sword.rotation.x = 0.32 + 0.85 * arc;
-        rig.leftArm.rotation.x = -0.55 * arc;
-        rig.leftArm.rotation.z = 0.35 * arc;
-        rig.cape.rotation.x = 0.75 * arc;
+      const dur = 0.96;
+      const p = clamp01(t / dur);
+      // C1-continuous anticipation + full 360-degree spin (zero teleport!)
+      let spinAngle;
+      if (p < 0.18) {
+        spinAngle = -0.28 * easeInOutSine(p / 0.18);
+      } else {
+        spinAngle = -0.28 + (Math.PI * 2 + 0.28) * easeInOutCubic((p - 0.18) / 0.82);
       }
+      const arc = Math.sin(p * Math.PI);
+      const bladeOut = easeInOutSine(clamp01(p / 0.22)) * easeInOutSine(clamp01((1 - p) / 0.24));
+
+      rootRotY = baseYaw + spinAngle;
+      instantYaw = true;
+      rootY = arc * 0.11;
+      rootRotX = bladeOut * 0.12;
+      if (stageMode === 'combat') rootX = arc * 0.56;
+      else rootZ = arc * 0.16;
+      shLean = bladeOut * 0.32;
+      shTwist = bladeOut * 0.16;
+      shCape = 1.0 + bladeOut * 2.0;
+
+      tRotX = 0.04 + bladeOut * 0.16;
+      rArmX = -0.22 - bladeOut * 0.35;
+      rArmZ = -0.09 - bladeOut * 1.05;
+      swRotX = 0.30 + bladeOut * 0.72;
+      lArmX = -0.34 - bladeOut * 0.22;
+      lArmZ = 0.12 + bladeOut * 0.28;
+      cRotX = 0.12 + bladeOut * 0.55;
+      skelSpineX = bladeOut * 0.09;
       if (p >= 1) {
+        rootPivot.rotation.y = baseYaw;
         activeAnimId = 'idle';
         animElapsed = 0;
       }
     } else if (activeAnimId === 'derribo') {
-      const p = Math.min(1, t / 0.85);
-      const knock = Math.sin(p * Math.PI);
-      if (stageMode === 'combat') {
-        rootPivot.position.x = -knock * 0.58;
-        rootPivot.rotation.z = knock * 0.26;
+      const dur = 0.85;
+      const p = clamp01(t / dur);
+      // Sharp impact recoil -> brief stagger -> controlled recovery
+      let knock;
+      if (p < 0.22) {
+        knock = easeOutCubic(p / 0.22);
+      } else if (p < 0.48) {
+        knock = 1.0 - 0.12 * easeInOutSine((p - 0.22) / 0.26);
       } else {
-        rootPivot.position.z = -knock * 0.42;
+        knock = 0.88 * (1.0 - easeInOutSine((p - 0.48) / 0.52));
       }
-      rootPivot.position.y = knock * 0.10;
-      livingUniforms.uLean.value = -knock * 1.15;
-      livingUniforms.uTwist.value = knock * 0.35;
-      livingUniforms.uLeftArmGuard.value = knock * 1.2;
-      livingUniforms.uCapeWind.value = 2.8;
-      skel.spineX = -0.48 * knock;
-      skel.headX = -0.35 * knock;
-      skel.lArmX = -1.15 * knock;
-      skel.rArmX = -0.55 * knock;
-      skel.lLegX = -0.35 * knock;
-      if (rig) {
-        rig.torso.rotation.x = -0.42 * knock;
-        rig.head.rotation.x = -0.35 * knock;
-        rig.rightArm.rotation.z = -0.95 * knock;
-        rig.rightArm.rotation.x = -0.65 * knock;
-        rig.leftArm.rotation.x = -0.95 * knock;
-        rig.leftArm.rotation.z = 0.45 * knock;
-        rig.leftLeg.rotation.x = -0.38 * knock;
-        rig.rightLeg.rotation.x = -0.22 * knock;
-        rig.cape.rotation.x = -0.25 * knock;
+
+      if (stageMode === 'combat') {
+        rootX = -knock * 0.45;
+        rootRotZ = knock * 0.14;
+      } else {
+        rootZ = -knock * 0.28;
       }
+      rootRotX = -knock * 0.16;
+      rootY = Math.sin(p * Math.PI) * 0.04;
+      shLean = -knock * 0.45;
+      shTwist = knock * 0.12;
+      shCape = 1.0 + knock * 1.2;
+
+      pY = 0.86 - knock * 0.05;
+      tRotX = -0.28 * knock;
+      hRotX = -0.22 * knock;
+      rArmX = -0.22 - 0.38 * knock;
+      rArmZ = -0.09 - 0.45 * knock;
+      lArmX = -0.34 - 0.48 * knock;
+      lArmZ = 0.12 + 0.24 * knock;
+      shRotY = -0.36 - 0.35 * knock;
+      lLegX = -0.22 * knock;
+      rLegX = -0.10 * knock;
+      cRotX = 0.08 - 0.22 * knock;
+      skelSpineX = -0.10 * knock;
+      skelHeadX = -0.08 * knock;
       if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
       }
     } else if (activeAnimId === 'victory') {
-      const bounce = Math.abs(Math.sin(t * 3.8));
-      rootPivot.position.y = bounce * 0.07;
-      rootPivot.rotation.y = baseYaw + Math.sin(t * 1.9) * 0.25;
-      livingUniforms.uBreath.value = 1.2 + bounce * 0.6;
-      livingUniforms.uLean.value = -0.24;
-      livingUniforms.uRightArmSwing.value = 1.5;
-      livingUniforms.uCapeWind.value = 2.6;
-      skel.spineX = -0.14;
-      skel.rArmX = -2.35 + Math.sin(t * 7.2) * 0.14;
-      skel.rForeX = -0.15;
-      skel.lArmX = -0.58;
-      if (rig) {
-        rig.torso.rotation.x = -0.10;
-        rig.rightArm.rotation.x = -2.45 + Math.sin(t * 7.6) * 0.12;
-        rig.rightArm.rotation.z = -0.22;
-        rig.sword.rotation.x = 0.18;
-        rig.leftArm.rotation.x = -0.52;
-        rig.leftArm.rotation.z = 0.34;
-        rig.cape.rotation.x = 0.25 + bounce * 0.22;
-      }
-      if (t > 2.4) {
+      const dur = 2.2;
+      const p = clamp01(t / dur);
+      const env = easeInOutSine(clamp01(p / 0.20)) * easeInOutSine(clamp01((1 - p) / 0.24));
+      const pulse = Math.sin(t * 4.2) * 0.04 * env;
+
+      rootY = 0.035 * env + Math.max(0, pulse) * 0.5;
+      rootRotY = baseYaw + Math.sin(t * 1.4) * 0.12 * env;
+      shBreath = 0.8 + env * 0.4;
+      shLean = -0.12 * env;
+      shCape = 1.0 + 1.0 * env;
+
+      tRotX = -0.08 * env;
+      rArmX = -0.22 - 1.85 * env + pulse;
+      rArmZ = -0.09 - 0.18 * env;
+      swRotX = 0.30 - 0.14 * env;
+      lArmX = -0.34 - 0.18 * env;
+      lArmZ = 0.12 + 0.20 * env;
+      cRotX = 0.12 + 0.22 * env;
+      skelSpineX = -0.06 * env;
+      if (p >= 1) {
         activeAnimId = 'idle';
         animElapsed = 0;
       }
     }
 
-    // Drive full 17-bone humanoid skeleton smoothly on rigged external .GLBs (breaks stiff A-pose completely!)
-    if (glbSkeletonBones && !activeAction) {
-      const b = glbSkeletonBones;
-      const damp = activeAnimId === 'idle' ? 7.5 : 14.0;
-      dampBone(b.hips, 0, skel.hipsRotY, skel.hipsRotZ, damp, dt);
-      dampBone(b.spine, skel.spineX * 0.55, skel.spineY * 0.55, skel.spineZ, damp, dt);
-      dampBone(b.spine1, skel.spineX * 0.45, skel.spineY * 0.45, 0, damp, dt);
-      dampBone(b.spine2, skel.spineX * 0.35, 0, 0, damp, dt);
-      dampBone(b.neck, skel.headX * 0.4, skel.headY * 0.4, 0, damp, dt);
-      dampBone(b.head, skel.headX * 0.6, skel.headY * 0.6, 0, damp, dt);
-      dampBone(b.rightArm, skel.rArmX, skel.rArmY, skel.rArmZ, damp, dt);
-      dampBone(b.rightForeArm, skel.rForeX, 0, 0, damp, dt);
-      dampBone(b.leftArm, skel.lArmX, skel.lArmY, skel.lArmZ, damp, dt);
-      dampBone(b.leftForeArm, skel.lForeX, 0, 0, damp, dt);
-      dampBone(b.leftUpLeg, skel.lLegX, 0, 0, damp, dt);
-      dampBone(b.leftLeg, skel.lKneeX, 0, 0, damp, dt);
-      dampBone(b.rightUpLeg, skel.rLegX, 0, 0, damp, dt);
-      dampBone(b.rightLeg, skel.rKneeX, 0, 0, damp, dt);
+    // Smoothly damp shader uniforms (zero abrupt deformation jumps)
+    const shLambda = 10.0;
+    livingUniforms.uLifeTime.value = lt;
+    livingUniforms.uBreath.value = dampVal(livingUniforms.uBreath.value, shBreath, shLambda, safeDt);
+    livingUniforms.uSway.value = dampVal(livingUniforms.uSway.value, shSway, shLambda, safeDt);
+    livingUniforms.uLean.value = dampVal(livingUniforms.uLean.value, shLean, shLambda, safeDt);
+    livingUniforms.uTwist.value = dampVal(livingUniforms.uTwist.value, shTwist, shLambda, safeDt);
+    livingUniforms.uHeadTurn.value = dampVal(livingUniforms.uHeadTurn.value, shHead, shLambda, safeDt);
+    livingUniforms.uHeadNod.value = dampVal(livingUniforms.uHeadNod.value, headNod, shLambda, safeDt);
+    livingUniforms.uCapeWind.value = dampVal(livingUniforms.uCapeWind.value, shCape, 6.0, safeDt);
+
+    // Smoothly damp rootPivot (instantYaw used only during continuous 360 spin to avoid angle wrap)
+    const rootLambda = activeAnimId === 'idle' ? 9.0 : 18.0;
+    rootPivot.position.x = dampVal(rootPivot.position.x, rootX, rootLambda, safeDt);
+    rootPivot.position.y = dampVal(rootPivot.position.y, rootY, rootLambda, safeDt);
+    rootPivot.position.z = dampVal(rootPivot.position.z, rootZ, rootLambda, safeDt);
+    rootPivot.rotation.x = dampVal(rootPivot.rotation.x, rootRotX, rootLambda, safeDt);
+    rootPivot.rotation.y = instantYaw ? rootRotY : dampVal(rootPivot.rotation.y, rootRotY, rootLambda, safeDt);
+    rootPivot.rotation.z = dampVal(rootPivot.rotation.z, rootRotZ, rootLambda, safeDt);
+    rootPivot.scale.set(1, 1, 1);
+
+    // Smoothly damp articulated PBR 3D Knight joints (silky transitions, zero snapping)
+    if (rig) {
+      const jLambda = activeAnimId === 'idle' ? 8.5 : 16.0;
+      rig.pelvis.position.y = dampVal(rig.pelvis.position.y, pY, jLambda, safeDt);
+      dampRot(rig.pelvis, 0, pRotY, 0, jLambda, safeDt);
+      dampRot(rig.torso, tRotX, tRotY, tRotZ, jLambda, safeDt);
+      dampRot(rig.head, hRotX, hRotY, 0, jLambda, safeDt);
+      dampRot(rig.cape, cRotX, 0, 0, 8.0, safeDt);
+      dampRot(rig.rightArm, rArmX, rArmY, rArmZ, jLambda, safeDt);
+      dampRot(rig.sword, swRotX, swRotY, 0, jLambda, safeDt);
+      dampRot(rig.leftArm, lArmX, lArmY, lArmZ, jLambda, safeDt);
+      dampRot(rig.shield, 0, shRotY, 0, jLambda, safeDt);
+      dampRot(rig.leftLeg, lLegX, 0, 0, jLambda, safeDt);
+      dampRot(rig.rightLeg, rLegX, 0, 0, jLambda, safeDt);
     }
 
-    // Animate attached 3D Modeled Sword & Shield when not parented directly to hand bones
+    // Safe, axis-respecting subtle spine/head life on rigged .GLBs when no external clip is active
+    if (glbSkeletonBones && !activeAction) {
+      const b = glbSkeletonBones;
+      const damp = 8.0;
+      dampBone(b.spine, skelSpineX * 0.55, skelSpineY * 0.55, 0, damp, safeDt);
+      dampBone(b.spine1, skelSpineX * 0.45, skelSpineY * 0.45, 0, damp, safeDt);
+      dampBone(b.neck, skelHeadX * 0.4, skelHeadY * 0.4, 0, damp, safeDt);
+      dampBone(b.head, skelHeadX * 0.6, skelHeadY * 0.6, 0, damp, safeDt);
+    }
+
+    // Smoothly animate attached 3D Modeled Sword & Shield when not bone-parented
     if (heroSwordPivot && heroSwordPivot.userData._basePos && !heroSwordPivot.userData._boneParented) {
       const bp = heroSwordPivot.userData._basePos;
       const br = heroSwordPivot.userData._baseRot;
-      heroSwordPivot.position.set(
-        bp.x + livingUniforms.uSway.value * 0.045,
-        bp.y + breathWave * 0.028,
-        bp.z + livingUniforms.uLean.value * 0.14 + livingUniforms.uRightArmSwing.value * 0.12
-      );
-      heroSwordPivot.rotation.set(br.x + breathWave * 0.06, br.y, br.z - breathWave * 0.04);
+      let tx = bp.x + livingUniforms.uSway.value * 0.014;
+      let ty = bp.y + livingUniforms.uBreath.value * 0.012;
+      let tz = bp.z + livingUniforms.uLean.value * 0.04;
+      let rx = br.x + livingUniforms.uBreath.value * 0.03;
+      let ry = br.y;
+      let rz = br.z;
 
       if (activeAnimId === 'estocada') {
-        const p = Math.min(1, t / 0.72);
-        const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
-        heroSwordPivot.position.z += thrust * 0.36;
-        heroSwordPivot.position.y += Math.max(0, thrust) * 0.14;
-        heroSwordPivot.rotation.x = br.x + thrust * 1.15;
-        heroSwordPivot.rotation.y = br.y - thrust * 0.45;
+        const p = clamp01(t / 0.80);
+        const thrust = p < 0.24 ? -0.35 * easeInOutSine(p / 0.24) : p < 0.50 ? -0.35 + 1.35 * easeInOutSine((p - 0.24) / 0.26) : 1.0 - easeInOutSine((p - 0.50) / 0.50);
+        tz += thrust * 0.30;
+        ty += Math.max(0, thrust) * 0.10;
+        rx = br.x + thrust * 0.88;
+        ry = br.y - thrust * 0.28;
       } else if (activeAnimId === 'giro') {
-        const p = Math.min(1, t / 0.95);
-        const arc = Math.sin(p * Math.PI);
-        heroSwordPivot.position.z += arc * 0.22;
-        heroSwordPivot.position.y += arc * 0.16;
-        heroSwordPivot.rotation.x = br.x + arc * 0.95;
-        heroSwordPivot.rotation.z = br.z - arc * 0.85;
+        const p = clamp01(t / 0.96);
+        const bladeOut = easeInOutSine(clamp01(p / 0.22)) * easeInOutSine(clamp01((1 - p) / 0.24));
+        tz += bladeOut * 0.16;
+        ty += bladeOut * 0.10;
+        rx = br.x + bladeOut * 0.72;
+        rz = br.z - bladeOut * 0.62;
       } else if (activeAnimId === 'victory') {
-        const bounce = Math.abs(Math.sin(t * 3.8));
-        heroSwordPivot.position.y += 0.24 + bounce * 0.08;
-        heroSwordPivot.rotation.x = br.x - 1.15 + Math.sin(t * 6.5) * 0.1;
+        const p = clamp01(t / 2.2);
+        const env = easeInOutSine(clamp01(p / 0.20)) * easeInOutSine(clamp01((1 - p) / 0.24));
+        ty += 0.20 * env;
+        rx = br.x - 0.95 * env;
       } else if (activeAnimId === 'derribo') {
-        const p = Math.min(1, t / 0.85);
-        const knock = Math.sin(p * Math.PI);
-        heroSwordPivot.position.z -= knock * 0.18;
-        heroSwordPivot.rotation.x = br.x - knock * 0.55;
+        const p = clamp01(t / 0.85);
+        const knock = p < 0.22 ? easeOutCubic(p / 0.22) : 1.0 - easeInOutSine((p - 0.22) / 0.78);
+        tz -= knock * 0.12;
+        rx = br.x - knock * 0.35;
       }
+      const wLambda = 14.0;
+      heroSwordPivot.position.x = dampVal(heroSwordPivot.position.x, tx, wLambda, safeDt);
+      heroSwordPivot.position.y = dampVal(heroSwordPivot.position.y, ty, wLambda, safeDt);
+      heroSwordPivot.position.z = dampVal(heroSwordPivot.position.z, tz, wLambda, safeDt);
+      dampRot(heroSwordPivot, rx, ry, rz, wLambda, safeDt);
     }
 
     if (heroShieldPivot && heroShieldPivot.userData._basePos && !heroShieldPivot.userData._boneParented) {
       const bp = heroShieldPivot.userData._basePos;
       const br = heroShieldPivot.userData._baseRot;
-      heroShieldPivot.position.set(
-        bp.x + livingUniforms.uSway.value * 0.045,
-        bp.y + breathWave * 0.022,
-        bp.z + livingUniforms.uLean.value * 0.12 + livingUniforms.uLeftArmGuard.value * 0.08
-      );
-      heroShieldPivot.rotation.set(br.x, br.y + livingUniforms.uTwist.value * 0.5, br.z + breathWave * 0.04);
+      let tx = bp.x + livingUniforms.uSway.value * 0.014;
+      let ty = bp.y + livingUniforms.uBreath.value * 0.010;
+      let tz = bp.z + livingUniforms.uLean.value * 0.03;
+      let rx = br.x;
+      let ry = br.y + livingUniforms.uTwist.value * 0.25;
+      let rz = br.z;
 
       if (activeAnimId === 'derribo' || activeAnimId === 'estocada') {
-        const p = Math.min(1, t / 0.8);
+        const p = clamp01(t / 0.82);
         const guardRaise = Math.sin(p * Math.PI);
-        heroShieldPivot.position.z += guardRaise * 0.20;
-        heroShieldPivot.position.y += guardRaise * 0.12;
-        heroShieldPivot.rotation.y = br.y - guardRaise * 0.55;
+        tz += guardRaise * 0.14;
+        ty += guardRaise * 0.08;
+        ry = br.y - guardRaise * 0.38;
       } else if (activeAnimId === 'victory') {
-        const bounce = Math.abs(Math.sin(t * 3.8));
-        heroShieldPivot.position.y += 0.08 + bounce * 0.05;
+        const p = clamp01(t / 2.2);
+        const env = easeInOutSine(clamp01(p / 0.20)) * easeInOutSine(clamp01((1 - p) / 0.24));
+        ty += 0.06 * env;
       }
+      const sLambda = 14.0;
+      heroShieldPivot.position.x = dampVal(heroShieldPivot.position.x, tx, sLambda, safeDt);
+      heroShieldPivot.position.y = dampVal(heroShieldPivot.position.y, ty, sLambda, safeDt);
+      heroShieldPivot.position.z = dampVal(heroShieldPivot.position.z, tz, sLambda, safeDt);
+      dampRot(heroShieldPivot, rx, ry, rz, sLambda, safeDt);
     }
   }
 
