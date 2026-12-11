@@ -5168,7 +5168,7 @@ window.GDL_HERO_3D = (function () {
     controls.update();
   }
 
-  /* --- GPU Vertex-Shader Living Deformation (Organic Breathing, Head Scan, Spine Sway & Cape Wind for ANY .GLB!) --- */
+  /* --- Full-Body Living Animation Engine (17-Bone Humanoid Rig + Clip Retargeting + Articulated GPU Shader) --- */
   const livingUniforms = {
     uLifeTime: { value: 0 },
     uBreath: { value: 0 },
@@ -5176,39 +5176,100 @@ window.GDL_HERO_3D = (function () {
     uLean: { value: 0 },
     uTwist: { value: 0 },
     uHeadTurn: { value: 0 },
+    uHeadNod: { value: 0 },
+    uRightArmSwing: { value: 0 },
+    uLeftArmGuard: { value: 0 },
     uCapeWind: { value: 1.0 },
     uMinY: { value: 0 },
     uHeight: { value: 1.95 },
+    uCenterX: { value: 0 },
+    uWidth: { value: 0.95 },
     uCenterZ: { value: 0 }
   };
   let lifeClock = 0;
-  let nextIdleFlourishAt = 7.5;
   let glbSkeletonBones = null;
+  let glbBoneCount = 0;
+
+  function normalizeBoneName(raw) {
+    return String(raw || '')
+      .toLowerCase()
+      .replace(/^armature[|/:._-]?/, '')
+      .replace(/mixamorig\d*[|/:._-]?/g, '')
+      .replace(/[^a-z0-9]/g, '');
+  }
 
   function extractSkeletonRig(model) {
     const bones = {};
     if (!model || !model.traverse) return null;
-    let found = 0;
+    let totalBones = 0;
     model.traverse((obj) => {
       if (!obj.isBone) return;
-      const n = String(obj.name || '').toLowerCase();
-      if (!bones.hips && /hips|pelvis|root/.test(n)) { bones.hips = obj; found++; }
-      else if (!bones.spine && /spine2|chest|upperchest|spine1|spine/.test(n)) { bones.spine = obj; found++; }
-      else if (!bones.head && /head|neck/.test(n)) { bones.head = obj; found++; }
-      else if (!bones.leftArm && /left.*arm|arm.*l|l_upperarm|shoulder.*l/.test(n)) { bones.leftArm = obj; found++; }
-      else if (!bones.rightArm && /right.*arm|arm.*r|r_upperarm|shoulder.*r/.test(n)) { bones.rightArm = obj; found++; }
+      totalBones++;
+      const n = normalizeBoneName(obj.name);
+      if (!bones.hips && /^(hips|pelvis|root|bip01pelvis)$/.test(n)) bones.hips = obj;
+      else if (!bones.spine && /^spine$|^spine0$/.test(n)) bones.spine = obj;
+      else if (!bones.spine1 && /^(spine1|chest|torso|upperbody)$/.test(n)) bones.spine1 = obj;
+      else if (!bones.spine2 && /^(spine2|upperchest|chest1)$/.test(n)) bones.spine2 = obj;
+      else if (!bones.neck && /^neck/.test(n)) bones.neck = obj;
+      else if (!bones.head && /^head/.test(n)) bones.head = obj;
+      else if (!bones.leftShoulder && /^(leftshoulder|shoulderl|lshoulder|claviclel|leftclavicle)$/.test(n)) bones.leftShoulder = obj;
+      else if (!bones.leftArm && /^(leftarm|leftupperarm|upperarml|arml|lupperarm|larm)$/.test(n)) bones.leftArm = obj;
+      else if (!bones.leftForeArm && /^(leftforearm|leftlowerarm|lowerarml|forearml|lforearm)$/.test(n)) bones.leftForeArm = obj;
+      else if (!bones.leftHand && /^(lefthand|handl|lhand|leftwrist)$/.test(n)) bones.leftHand = obj;
+      else if (!bones.rightShoulder && /^(rightshoulder|shoulderr|rshoulder|clavicler|rightclavicle)$/.test(n)) bones.rightShoulder = obj;
+      else if (!bones.rightArm && /^(rightarm|rightupperarm|upperarmr|armr|rupperarm|rarm)$/.test(n)) bones.rightArm = obj;
+      else if (!bones.rightForeArm && /^(rightforearm|rightlowerarm|lowerarmr|forearmr|rforearm)$/.test(n)) bones.rightForeArm = obj;
+      else if (!bones.rightHand && /^(righthand|handr|rhand|rightwrist)$/.test(n)) bones.rightHand = obj;
+      else if (!bones.leftUpLeg && /^(leftupleg|leftthigh|thighl|uplegl|lthigh)$/.test(n)) bones.leftUpLeg = obj;
+      else if (!bones.leftLeg && /^(leftleg|leftshin|leftcalf|shinl|legl|lcalf)$/.test(n)) bones.leftLeg = obj;
+      else if (!bones.rightUpLeg && /^(rightupleg|rightthigh|thighr|uplegr|rthigh)$/.test(n)) bones.rightUpLeg = obj;
+      else if (!bones.rightLeg && /^(rightleg|rightshin|rightcalf|shinr|legr|rcalf)$/.test(n)) bones.rightLeg = obj;
     });
-    if (found === 0) return null;
+    glbBoneCount = totalBones;
+    if (totalBones === 0) return null;
+    if (!bones.spine && bones.spine1) bones.spine = bones.spine1;
     Object.values(bones).forEach((b) => {
-      b.userData._baseRot = { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z };
+      if (!b.userData._baseRot) {
+        b.userData._baseRot = { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z };
+        b.userData._basePos = { x: b.position.x, y: b.position.y, z: b.position.z };
+      }
     });
     return bones;
   }
 
-  function attachLivingShader(model, localMinY, localHeight, localCenterZ) {
+  function retargetClipToModel(clip, model) {
+    if (!clip || !model || !THREE || !Array.isArray(clip.tracks)) return clip;
+    const boneMap = {};
+    model.traverse((obj) => {
+      if (obj.isBone && obj.name) {
+        boneMap[normalizeBoneName(obj.name)] = obj.name;
+      }
+    });
+    if (Object.keys(boneMap).length === 0) return clip;
+    const cloned = clip.clone();
+    cloned.tracks = cloned.tracks.map((tr) => {
+      const dotIdx = tr.name.lastIndexOf('.');
+      if (dotIdx <= 0) return tr;
+      const rawNode = tr.name.slice(0, dotIdx);
+      const prop = tr.name.slice(dotIdx);
+      const leaf = rawNode.includes('/') ? rawNode.slice(rawNode.lastIndexOf('/') + 1) : rawNode;
+      const matched = boneMap[normalizeBoneName(leaf)];
+      if (matched && matched !== rawNode) {
+        const nextTr = tr.clone();
+        nextTr.name = matched + prop;
+        return nextTr;
+      }
+      return tr;
+    });
+    return cloned;
+  }
+
+  function attachLivingShader(model, localMinY, localHeight, localCenterX, localWidth, localCenterZ) {
     if (!model || !model.traverse) return;
     livingUniforms.uMinY.value = localMinY;
     livingUniforms.uHeight.value = Math.max(0.01, localHeight);
+    livingUniforms.uCenterX.value = localCenterX;
+    livingUniforms.uWidth.value = Math.max(0.01, localWidth);
     livingUniforms.uCenterZ.value = localCenterZ;
 
     model.traverse((obj) => {
@@ -5218,19 +5279,12 @@ window.GDL_HERO_3D = (function () {
         if (!mat || mat.userData._gdlLivingPatched) return;
         mat.userData._gdlLivingPatched = true;
         mat.onBeforeCompile = (shader) => {
-          shader.uniforms.uLifeTime = livingUniforms.uLifeTime;
-          shader.uniforms.uBreath = livingUniforms.uBreath;
-          shader.uniforms.uSway = livingUniforms.uSway;
-          shader.uniforms.uLean = livingUniforms.uLean;
-          shader.uniforms.uTwist = livingUniforms.uTwist;
-          shader.uniforms.uHeadTurn = livingUniforms.uHeadTurn;
-          shader.uniforms.uCapeWind = livingUniforms.uCapeWind;
-          shader.uniforms.uMinY = livingUniforms.uMinY;
-          shader.uniforms.uHeight = livingUniforms.uHeight;
-          shader.uniforms.uCenterZ = livingUniforms.uCenterZ;
+          Object.keys(livingUniforms).forEach((k) => {
+            shader.uniforms[k] = livingUniforms[k];
+          });
 
           shader.vertexShader =
-            `uniform float uLifeTime, uBreath, uSway, uLean, uTwist, uHeadTurn, uCapeWind, uMinY, uHeight, uCenterZ;\n` +
+            `uniform float uLifeTime, uBreath, uSway, uLean, uTwist, uHeadTurn, uHeadNod, uRightArmSwing, uLeftArmGuard, uCapeWind, uMinY, uHeight, uCenterX, uWidth, uCenterZ;\n` +
             shader.vertexShader;
 
           shader.vertexShader = shader.vertexShader.replace(
@@ -5238,40 +5292,63 @@ window.GDL_HERO_3D = (function () {
             `#include <begin_vertex>
             {
               float h = clamp((position.y - uMinY) / max(0.001, uHeight), 0.0, 1.0);
+              float nx = (position.x - uCenterX) / max(0.001, uWidth * 0.5);
               // Keep boots firmly planted on the pedestal (zero foot-sliding!)
               float bodyMask = smoothstep(0.10, 0.30, h);
-              float upperMask = smoothstep(0.42, 0.78, h);
+              float upperMask = smoothstep(0.42, 0.76, h);
               float chestBell = exp(-pow((h - 0.66) / 0.14, 2.0));
               float headMask = smoothstep(0.80, 0.90, h);
 
-              // 1. Organic ribcage breathing expansion + shoulder lift
-              transformed += normal * (uBreath * chestBell * uHeight * 0.014);
-              transformed.y += uBreath * upperMask * uHeight * 0.010;
+              // Separate lateral masks for Knight's Right Arm (nx < -0.45) & Left Arm (nx > 0.45)
+              float armYMask = smoothstep(0.34, 0.46, h) * (1.0 - smoothstep(0.72, 0.84, h));
+              float rightArmMask = smoothstep(-0.38, -0.68, nx) * armYMask;
+              float leftArmMask = smoothstep(0.38, 0.68, nx) * armYMask;
+              float forearmMask = smoothstep(0.60, 0.36, h); // stronger toward wrists/hands
 
-              // 2. Natural martial weight shift & subtle forward/backward lean
-              transformed.x += uSway * bodyMask * uHeight * 0.022;
-              transformed.z += uLean * bodyMask * uHeight * 0.095;
+              // 1. Expressive ribcage breathing expansion + shoulder rise
+              transformed += normal * (uBreath * chestBell * uHeight * 0.026);
+              transformed.y += uBreath * upperMask * uHeight * 0.018;
 
-              // 3. Organic spine twist + alive independent head look-around
+              // 2. Natural martial stance arm poise (breaks stiff statue A-pose!) + combat swings
+              transformed.z += rightArmMask * (0.045 + uRightArmSwing * 0.16) * (0.45 + 0.55 * forearmMask) * uHeight;
+              transformed.y += rightArmMask * (0.015 + max(0.0, uRightArmSwing) * 0.10) * forearmMask * uHeight;
+              transformed.z += leftArmMask * (0.055 + uLeftArmGuard * 0.12) * (0.45 + 0.55 * forearmMask) * uHeight;
+              transformed.y += leftArmMask * (0.018 + uLeftArmGuard * 0.06) * forearmMask * uHeight;
+
+              // 3. Natural martial weight shift & forward/backward combat lean
+              transformed.x += uSway * bodyMask * uHeight * 0.042;
+              transformed.z += uLean * bodyMask * uHeight * 0.11;
+
+              // 4. Organic spine twist + alive independent head look-around & chin nod
               float ang = uTwist * upperMask + uHeadTurn * headMask;
               float cA = cos(ang);
               float sA = sin(ang);
-              float rx = transformed.x * cA - transformed.z * sA;
-              float rz = transformed.x * sA + transformed.z * cA;
+              float rx = (transformed.x - uCenterX) * cA - (transformed.z - uCenterZ) * sA + uCenterX;
+              float rz = (transformed.x - uCenterX) * sA + (transformed.z - uCenterZ) * cA + uCenterZ;
               transformed.x = rx;
               transformed.z = rz;
+              transformed.z += uHeadNod * headMask * uHeight * 0.035;
 
-              // 4. Gentle Gothic wind ripple on back cape / lower tabard cloth
-              float backCloth = smoothstep(uCenterZ - 0.02, uCenterZ - 0.18, position.z) * smoothstep(0.12, 0.28, h) * (1.0 - smoothstep(0.68, 0.84, h));
-              float wave = sin(uLifeTime * 2.9 - h * 7.5 + position.x * 4.0) * 0.018 * uCapeWind;
+              // 5. Flowing Gothic wind ripple on back cape / lower tabard cloth
+              float backCloth = smoothstep(uCenterZ - 0.01, uCenterZ - 0.15, position.z) * smoothstep(0.10, 0.28, h) * (1.0 - smoothstep(0.66, 0.84, h));
+              float wave = sin(uLifeTime * 3.1 - h * 7.8 + position.x * 4.2) * 0.032 * uCapeWind;
               transformed.z += wave * backCloth * uHeight;
-              transformed.x += cos(uLifeTime * 2.1 - h * 5.0) * 0.010 * uCapeWind * backCloth * uHeight;
+              transformed.x += cos(uLifeTime * 2.2 - h * 5.2) * 0.018 * uCapeWind * backCloth * uHeight;
             }`
           );
         };
         mat.needsUpdate = true;
       });
     });
+  }
+
+  function dampBone(bone, dx, dy, dz, lambda, dt) {
+    if (!bone || !bone.userData._baseRot) return;
+    const br = bone.userData._baseRot;
+    const f = 1 - Math.exp(-lambda * dt);
+    bone.rotation.x += (br.x + dx - bone.rotation.x) * f;
+    bone.rotation.y += (br.y + dy - bone.rotation.y) * f;
+    bone.rotation.z += (br.z + dz - bone.rotation.z) * f;
   }
 
   /* --- Articulated & Living Organic Motion (drives Rigged GLBs, Unrigged GLBs via GPU Shader, and PBR Knight) --- */
@@ -5299,52 +5376,72 @@ window.GDL_HERO_3D = (function () {
     const baseYaw = stageMode === 'combat' ? Math.PI * 0.42 : 0;
     const rig = currentModel.userData && currentModel.userData.rig;
 
-    // Continuous organic living respiration & micro-life uniforms (always alive!)
-    const breathWave = Math.sin(lt * 2.15) * 0.72 + Math.sin(lt * 4.3) * 0.18;
-    const weightShift = Math.sin(lt * 0.78) * 0.85 + Math.sin(lt * 1.42) * 0.25;
-    const headScan = Math.sin(lt * 0.55) * 0.13 + Math.sin(lt * 1.18) * 0.04;
+    // Rich multi-frequency organic living rhythms (never robotic!)
+    const breathWave = Math.sin(lt * 2.15) * 0.78 + Math.sin(lt * 4.3) * 0.16;
+    const weightShift = Math.sin(lt * 0.82) * 0.85 + Math.sin(lt * 1.55) * 0.22;
+    const headScan = Math.sin(lt * 0.58) * 0.20 + Math.sin(lt * 1.27) * 0.05;
+    const headNod = Math.sin(lt * 0.92 + 0.6) * 0.08;
 
     livingUniforms.uLifeTime.value = lt;
     livingUniforms.uBreath.value = breathWave;
     livingUniforms.uSway.value = weightShift;
-    livingUniforms.uLean.value = Math.sin(lt * 1.05) * 0.08;
-    livingUniforms.uTwist.value = Math.sin(lt * 0.72) * 0.075;
+    livingUniforms.uLean.value = Math.sin(lt * 1.05) * 0.10;
+    livingUniforms.uTwist.value = Math.sin(lt * 0.76) * 0.12;
     livingUniforms.uHeadTurn.value = headScan;
-    livingUniforms.uCapeWind.value = 1.0;
+    livingUniforms.uHeadNod.value = headNod;
+    livingUniforms.uRightArmSwing.value = breathWave * 0.22;
+    livingUniforms.uLeftArmGuard.value = 0.25 + breathWave * 0.15;
+    livingUniforms.uCapeWind.value = 1.15;
 
     rootPivot.position.set(0, 0, 0);
     rootPivot.rotation.set(0, baseYaw, 0);
     rootPivot.scale.set(1, 1, 1);
     resetRigPose(rig);
 
-    // Subtle autonomous martial readiness shift in Paper Doll idle so character feels truly alive!
-    if (activeAnimId === 'idle' && stageMode === 'paperdoll' && lt >= nextIdleFlourishAt) {
-      nextIdleFlourishAt = lt + 8.5 + (Math.sin(lt * 3.1) + 1) * 2.5;
-      livingUniforms.uTwist.value += 0.18;
-    }
+    let skel = {
+      hipsY: 0, hipsRotY: 0.08 + weightShift * 0.06, hipsRotZ: weightShift * 0.03,
+      spineX: 0.05 + breathWave * 0.055, spineY: weightShift * 0.07, spineZ: -weightShift * 0.025,
+      headX: headNod, headY: headScan,
+      rArmX: -0.34 + breathWave * 0.08, rArmY: -0.12, rArmZ: 0.18 - breathWave * 0.04,
+      rForeX: -0.58 + breathWave * 0.06,
+      lArmX: -0.44 - breathWave * 0.06, lArmY: 0.22, lArmZ: -0.22 + breathWave * 0.04,
+      lForeX: -0.72,
+      lLegX: -0.10, lKneeX: 0.18, rLegX: 0.08, rKneeX: 0.14
+    };
 
     if (activeAnimId === 'idle') {
-      rootPivot.rotation.y = baseYaw + weightShift * 0.055;
+      rootPivot.rotation.y = baseYaw + weightShift * 0.05;
       if (rig) {
         rig.pelvis.position.y = 0.86 + breathWave * 0.015;
-        rig.torso.rotation.x = breathWave * 0.038;
-        rig.torso.rotation.y = weightShift * 0.06;
-        rig.rightArm.rotation.x = -0.22 + breathWave * 0.08;
-        rig.rightArm.rotation.z = -0.10 - breathWave * 0.035;
-        rig.leftArm.rotation.x = -0.35 - breathWave * 0.05;
-        rig.leftArm.rotation.z = 0.12;
-        rig.head.rotation.y = headScan * 1.2;
-        rig.head.rotation.x = Math.sin(lt * 0.9) * 0.04;
-        rig.cape.rotation.x = 0.08 + Math.sin(lt * 2.6) * 0.08;
+        rig.torso.rotation.x = breathWave * 0.04;
+        rig.torso.rotation.y = weightShift * 0.07;
+        rig.rightArm.rotation.x = -0.24 + breathWave * 0.09;
+        rig.rightArm.rotation.z = -0.10 - breathWave * 0.04;
+        rig.leftArm.rotation.x = -0.36 - breathWave * 0.06;
+        rig.leftArm.rotation.z = 0.14;
+        rig.head.rotation.y = headScan * 1.15;
+        rig.head.rotation.x = headNod;
+        rig.cape.rotation.x = 0.08 + Math.sin(lt * 2.6) * 0.09;
       }
     } else if (activeAnimId === 'walk') {
       const stride = Math.sin(t * 6.5);
       rootPivot.position.y = Math.abs(stride) * 0.065;
       rootPivot.rotation.z = stride * 0.035;
-      livingUniforms.uLean.value = 0.28;
-      livingUniforms.uTwist.value = -stride * 0.18;
+      livingUniforms.uLean.value = 0.30;
+      livingUniforms.uTwist.value = -stride * 0.24;
       livingUniforms.uSway.value = stride * 1.1;
-      livingUniforms.uCapeWind.value = 2.2;
+      livingUniforms.uRightArmSwing.value = stride * 0.75;
+      livingUniforms.uLeftArmGuard.value = -stride * 0.45;
+      livingUniforms.uCapeWind.value = 2.4;
+      skel.hipsY = Math.abs(stride) * 0.04;
+      skel.spineX = 0.14;
+      skel.spineY = -stride * 0.22;
+      skel.lLegX = stride * 0.55;
+      skel.lKneeX = Math.max(0, -stride) * 0.65 + 0.1;
+      skel.rLegX = -stride * 0.55;
+      skel.rKneeX = Math.max(0, stride) * 0.65 + 0.1;
+      skel.rArmX = -0.25 + stride * 0.55;
+      skel.lArmX = -0.35 - stride * 0.45;
       if (rig) {
         rig.leftLeg.rotation.x = stride * 0.52;
         rig.rightLeg.rotation.x = -stride * 0.52;
@@ -5361,16 +5458,22 @@ window.GDL_HERO_3D = (function () {
       const p = Math.min(1, t / 0.72);
       const lunge = Math.sin(p * Math.PI);
       const thrust = p < 0.22 ? -(p / 0.22) * 0.6 : Math.sin(((p - 0.22) / 0.78) * Math.PI);
-      if (stageMode === 'combat') {
-        rootPivot.position.x = lunge * 0.92;
-      } else {
-        rootPivot.position.z = lunge * 0.42;
-      }
+      if (stageMode === 'combat') rootPivot.position.x = lunge * 0.92;
+      else rootPivot.position.z = lunge * 0.42;
       rootPivot.position.y = lunge * 0.04;
-      rootPivot.rotation.y = baseYaw - thrust * 0.26;
-      livingUniforms.uLean.value = thrust * 0.85;
-      livingUniforms.uTwist.value = -thrust * 0.48;
-      livingUniforms.uCapeWind.value = 2.8;
+      rootPivot.rotation.y = baseYaw - thrust * 0.28;
+      livingUniforms.uLean.value = thrust * 0.95;
+      livingUniforms.uTwist.value = -thrust * 0.55;
+      livingUniforms.uRightArmSwing.value = thrust * 1.45;
+      livingUniforms.uLeftArmGuard.value = lunge * 0.9;
+      livingUniforms.uCapeWind.value = 3.0;
+      skel.spineX = 0.36 * Math.max(0, thrust);
+      skel.spineY = -0.52 * thrust;
+      skel.rArmX = -1.45 * Math.max(0, thrust) + (thrust < 0 ? 0.65 * -thrust : 0);
+      skel.rForeX = -0.20;
+      skel.lArmX = -0.85 * lunge;
+      skel.lLegX = -0.45 * lunge;
+      skel.rLegX = 0.48 * lunge;
       if (rig) {
         rig.torso.rotation.x = Math.max(0, thrust) * 0.32;
         rig.torso.rotation.y = -thrust * 0.45;
@@ -5394,9 +5497,14 @@ window.GDL_HERO_3D = (function () {
       rootPivot.position.y = arc * 0.16;
       if (stageMode === 'combat') rootPivot.position.x = arc * 0.72;
       else rootPivot.position.z = arc * 0.22;
-      livingUniforms.uLean.value = arc * 0.45;
-      livingUniforms.uTwist.value = arc * 0.55;
-      livingUniforms.uCapeWind.value = 3.5;
+      livingUniforms.uLean.value = arc * 0.5;
+      livingUniforms.uTwist.value = arc * 0.65;
+      livingUniforms.uRightArmSwing.value = arc * 1.3;
+      livingUniforms.uCapeWind.value = 3.8;
+      skel.spineX = 0.24 * arc;
+      skel.rArmZ = 1.25 * arc;
+      skel.rArmX = -0.75 * arc;
+      skel.lArmX = -0.75 * arc;
       if (rig) {
         rig.torso.rotation.x = 0.18 * arc;
         rig.rightArm.rotation.z = -1.35 * arc;
@@ -5420,9 +5528,15 @@ window.GDL_HERO_3D = (function () {
         rootPivot.position.z = -knock * 0.42;
       }
       rootPivot.position.y = knock * 0.10;
-      livingUniforms.uLean.value = -knock * 1.1;
-      livingUniforms.uTwist.value = knock * 0.28;
-      livingUniforms.uCapeWind.value = 2.6;
+      livingUniforms.uLean.value = -knock * 1.15;
+      livingUniforms.uTwist.value = knock * 0.35;
+      livingUniforms.uLeftArmGuard.value = knock * 1.2;
+      livingUniforms.uCapeWind.value = 2.8;
+      skel.spineX = -0.48 * knock;
+      skel.headX = -0.35 * knock;
+      skel.lArmX = -1.15 * knock;
+      skel.rArmX = -0.55 * knock;
+      skel.lLegX = -0.35 * knock;
       if (rig) {
         rig.torso.rotation.x = -0.42 * knock;
         rig.head.rotation.x = -0.35 * knock;
@@ -5442,9 +5556,14 @@ window.GDL_HERO_3D = (function () {
       const bounce = Math.abs(Math.sin(t * 3.8));
       rootPivot.position.y = bounce * 0.07;
       rootPivot.rotation.y = baseYaw + Math.sin(t * 1.9) * 0.25;
-      livingUniforms.uBreath.value = 1.1 + bounce * 0.6;
-      livingUniforms.uLean.value = -0.22;
-      livingUniforms.uCapeWind.value = 2.4;
+      livingUniforms.uBreath.value = 1.2 + bounce * 0.6;
+      livingUniforms.uLean.value = -0.24;
+      livingUniforms.uRightArmSwing.value = 1.5;
+      livingUniforms.uCapeWind.value = 2.6;
+      skel.spineX = -0.14;
+      skel.rArmX = -2.35 + Math.sin(t * 7.2) * 0.14;
+      skel.rForeX = -0.15;
+      skel.lArmX = -0.58;
       if (rig) {
         rig.torso.rotation.x = -0.10;
         rig.rightArm.rotation.x = -2.45 + Math.sin(t * 7.6) * 0.12;
@@ -5460,16 +5579,36 @@ window.GDL_HERO_3D = (function () {
       }
     }
 
-    // Animate attached 3D Modeled Sword & Shield on custom .GLB knight!
-    if (heroSwordPivot && heroSwordPivot.userData._basePos) {
+    // Drive full 17-bone humanoid skeleton smoothly on rigged external .GLBs (breaks stiff A-pose completely!)
+    if (glbSkeletonBones && !activeAction) {
+      const b = glbSkeletonBones;
+      const damp = activeAnimId === 'idle' ? 7.5 : 14.0;
+      dampBone(b.hips, 0, skel.hipsRotY, skel.hipsRotZ, damp, dt);
+      dampBone(b.spine, skel.spineX * 0.55, skel.spineY * 0.55, skel.spineZ, damp, dt);
+      dampBone(b.spine1, skel.spineX * 0.45, skel.spineY * 0.45, 0, damp, dt);
+      dampBone(b.spine2, skel.spineX * 0.35, 0, 0, damp, dt);
+      dampBone(b.neck, skel.headX * 0.4, skel.headY * 0.4, 0, damp, dt);
+      dampBone(b.head, skel.headX * 0.6, skel.headY * 0.6, 0, damp, dt);
+      dampBone(b.rightArm, skel.rArmX, skel.rArmY, skel.rArmZ, damp, dt);
+      dampBone(b.rightForeArm, skel.rForeX, 0, 0, damp, dt);
+      dampBone(b.leftArm, skel.lArmX, skel.lArmY, skel.lArmZ, damp, dt);
+      dampBone(b.leftForeArm, skel.lForeX, 0, 0, damp, dt);
+      dampBone(b.leftUpLeg, skel.lLegX, 0, 0, damp, dt);
+      dampBone(b.leftLeg, skel.lKneeX, 0, 0, damp, dt);
+      dampBone(b.rightUpLeg, skel.rLegX, 0, 0, damp, dt);
+      dampBone(b.rightLeg, skel.rKneeX, 0, 0, damp, dt);
+    }
+
+    // Animate attached 3D Modeled Sword & Shield when not parented directly to hand bones
+    if (heroSwordPivot && heroSwordPivot.userData._basePos && !heroSwordPivot.userData._boneParented) {
       const bp = heroSwordPivot.userData._basePos;
       const br = heroSwordPivot.userData._baseRot;
       heroSwordPivot.position.set(
-        bp.x + livingUniforms.uSway.value * 0.04,
-        bp.y + breathWave * 0.022,
-        bp.z + livingUniforms.uLean.value * 0.14
+        bp.x + livingUniforms.uSway.value * 0.045,
+        bp.y + breathWave * 0.028,
+        bp.z + livingUniforms.uLean.value * 0.14 + livingUniforms.uRightArmSwing.value * 0.12
       );
-      heroSwordPivot.rotation.set(br.x + breathWave * 0.05, br.y, br.z - breathWave * 0.03);
+      heroSwordPivot.rotation.set(br.x + breathWave * 0.06, br.y, br.z - breathWave * 0.04);
 
       if (activeAnimId === 'estocada') {
         const p = Math.min(1, t / 0.72);
@@ -5497,15 +5636,15 @@ window.GDL_HERO_3D = (function () {
       }
     }
 
-    if (heroShieldPivot && heroShieldPivot.userData._basePos) {
+    if (heroShieldPivot && heroShieldPivot.userData._basePos && !heroShieldPivot.userData._boneParented) {
       const bp = heroShieldPivot.userData._basePos;
       const br = heroShieldPivot.userData._baseRot;
       heroShieldPivot.position.set(
-        bp.x + livingUniforms.uSway.value * 0.04,
-        bp.y + breathWave * 0.018,
-        bp.z + livingUniforms.uLean.value * 0.12
+        bp.x + livingUniforms.uSway.value * 0.045,
+        bp.y + breathWave * 0.022,
+        bp.z + livingUniforms.uLean.value * 0.12 + livingUniforms.uLeftArmGuard.value * 0.08
       );
-      heroShieldPivot.rotation.set(br.x, br.y + livingUniforms.uTwist.value * 0.5, br.z + breathWave * 0.03);
+      heroShieldPivot.rotation.set(br.x, br.y + livingUniforms.uTwist.value * 0.5, br.z + breathWave * 0.04);
 
       if (activeAnimId === 'derribo' || activeAnimId === 'estocada') {
         const p = Math.min(1, t / 0.8);
@@ -5516,20 +5655,6 @@ window.GDL_HERO_3D = (function () {
       } else if (activeAnimId === 'victory') {
         const bounce = Math.abs(Math.sin(t * 3.8));
         heroShieldPivot.position.y += 0.08 + bounce * 0.05;
-      }
-    }
-
-    // If a rigged external .GLB has real bones without an active clip, drive organic bone breathing & head scan too!
-    if (glbSkeletonBones && !activeAction) {
-      if (glbSkeletonBones.spine && glbSkeletonBones.spine.userData._baseRot) {
-        const br = glbSkeletonBones.spine.userData._baseRot;
-        glbSkeletonBones.spine.rotation.x = br.x + breathWave * 0.045 + livingUniforms.uLean.value * 0.25;
-        glbSkeletonBones.spine.rotation.y = br.y + livingUniforms.uTwist.value * 0.65;
-      }
-      if (glbSkeletonBones.head && glbSkeletonBones.head.userData._baseRot) {
-        const br = glbSkeletonBones.head.userData._baseRot;
-        glbSkeletonBones.head.rotation.y = br.y + headScan;
-        glbSkeletonBones.head.rotation.x = br.x + Math.sin(lt * 0.9) * 0.04;
       }
     }
   }
@@ -5772,25 +5897,43 @@ window.GDL_HERO_3D = (function () {
     const w = sz.x > 0.2 ? sz.x : 0.92;
     const d = sz.z > 0.1 ? sz.z : 0.55;
 
-    // 1. Modeled Sword in Knight's Right Hand (viewer's left, -X)
+    // 1. Modeled Sword: parent directly to Right Hand bone if rigged, else hand-matched pivot!
     heroSwordPivot = new THREE.Group();
     const swordMesh = buildModeled3DSword(weaponId);
     heroSwordPivot.add(swordMesh);
-    heroSwordPivot.position.set(-w * 0.42, h * 0.47, d * 0.22);
-    heroSwordPivot.rotation.set(0.42, 0.18, 0.26);
-    heroSwordPivot.userData._basePos = { x: heroSwordPivot.position.x, y: heroSwordPivot.position.y, z: heroSwordPivot.position.z };
-    heroSwordPivot.userData._baseRot = { x: heroSwordPivot.rotation.x, y: heroSwordPivot.rotation.y, z: heroSwordPivot.rotation.z };
-    rootPivot.add(heroSwordPivot);
+    if (glbSkeletonBones && glbSkeletonBones.rightHand) {
+      const invScale = 1 / Math.max(0.01, model.scale.x || 1);
+      heroSwordPivot.scale.setScalar(invScale);
+      heroSwordPivot.rotation.set(Math.PI * 0.5, 0, 0);
+      heroSwordPivot.userData._boneParented = true;
+      glbSkeletonBones.rightHand.add(heroSwordPivot);
+    } else {
+      heroSwordPivot.position.set(-w * 0.42, h * 0.47, d * 0.22);
+      heroSwordPivot.rotation.set(0.42, 0.18, 0.26);
+      heroSwordPivot.userData._basePos = { x: heroSwordPivot.position.x, y: heroSwordPivot.position.y, z: heroSwordPivot.position.z };
+      heroSwordPivot.userData._baseRot = { x: heroSwordPivot.rotation.x, y: heroSwordPivot.rotation.y, z: heroSwordPivot.rotation.z };
+      rootPivot.add(heroSwordPivot);
+    }
 
-    // 2. Modeled Gothic Kite Shield on Knight's Left Forearm (viewer's right, +X)
+    // 2. Modeled Gothic Kite Shield: parent directly to Left Forearm/Hand bone if rigged!
     heroShieldPivot = new THREE.Group();
     const shieldMesh = buildModeled3DShield(shieldId);
     heroShieldPivot.add(shieldMesh);
-    heroShieldPivot.position.set(w * 0.44, h * 0.50, d * 0.28);
-    heroShieldPivot.rotation.set(-0.08, 0.48, -0.06);
-    heroShieldPivot.userData._basePos = { x: heroShieldPivot.position.x, y: heroShieldPivot.position.y, z: heroShieldPivot.position.z };
-    heroShieldPivot.userData._baseRot = { x: heroShieldPivot.rotation.x, y: heroShieldPivot.rotation.y, z: heroShieldPivot.rotation.z };
-    rootPivot.add(heroShieldPivot);
+    const shieldBone = glbSkeletonBones && (glbSkeletonBones.leftForeArm || glbSkeletonBones.leftHand);
+    if (shieldBone) {
+      const invScale = 1 / Math.max(0.01, model.scale.x || 1);
+      heroShieldPivot.scale.setScalar(invScale);
+      heroShieldPivot.position.set(0.06 * invScale, 0, 0.08 * invScale);
+      heroShieldPivot.rotation.set(0, Math.PI * 0.35, 0);
+      heroShieldPivot.userData._boneParented = true;
+      shieldBone.add(heroShieldPivot);
+    } else {
+      heroShieldPivot.position.set(w * 0.44, h * 0.50, d * 0.28);
+      heroShieldPivot.rotation.set(-0.08, 0.48, -0.06);
+      heroShieldPivot.userData._basePos = { x: heroShieldPivot.position.x, y: heroShieldPivot.position.y, z: heroShieldPivot.position.z };
+      heroShieldPivot.userData._baseRot = { x: heroShieldPivot.rotation.x, y: heroShieldPivot.rotation.y, z: heroShieldPivot.rotation.z };
+      rootPivot.add(heroShieldPivot);
+    }
   }
 
   function syncEquipment(appState) {
@@ -5885,12 +6028,17 @@ window.GDL_HERO_3D = (function () {
 
     if (!fallbackFlag) {
       glbSkeletonBones = extractSkeletonRig(model);
-      attachLivingShader(model, box.min.y, size.y, center.z);
+      attachLivingShader(model, box.min.y, size.y, center.x, size.x, center.z);
     }
 
     rootPivot.add(model);
     currentModel = model;
     mixer = new THREE.AnimationMixer(model);
+    mixer.addEventListener('finished', () => {
+      activeAction = null;
+      activeAnimId = 'idle';
+      animElapsed = 0;
+    });
 
     if (!fallbackFlag) {
       const appState =
@@ -5903,14 +6051,15 @@ window.GDL_HERO_3D = (function () {
     if (Array.isArray(gltf.animations) && gltf.animations.length > 0) {
       gltf.animations.forEach((clip, idx) => {
         const key = idx === 0 ? 'idle' : String(clip.name || `clip_${idx}`).toLowerCase();
-        loadedClips[key] = clip;
+        loadedClips[key] = retargetClipToModel(clip, model);
       });
     }
 
     if (fallbackFlag) {
       setStatus('✨ Guerrero 3D vivo — Pulsa «📂 .GLB» para cargar tu modelo');
     } else {
-      setStatus(`⚔️ ${label} armado con espada y escudo 3D`);
+      const rigTag = glbBoneCount > 0 ? `🦴 ${glbBoneCount} huesos activos` : '✨ Malla viva GPU';
+      setStatus(`⚔️ ${label} (${rigTag}) — Arrastra • Clic ataca`);
     }
     playAnimation(activeAnimId);
     fitCameraToModel();
@@ -5960,7 +6109,7 @@ window.GDL_HERO_3D = (function () {
         try {
           const gltf = await parseGlbBuffer(buf);
           if (gltf && gltf.animations && gltf.animations.length > 0) {
-            loadedClips[k] = gltf.animations[0];
+            loadedClips[k] = retargetClipToModel(gltf.animations[0], currentModel);
           }
         } catch (_ignore) {}
       }
@@ -6077,7 +6226,7 @@ window.GDL_HERO_3D = (function () {
             : lower.includes('walk')
             ? 'walk'
             : 'estocada';
-          loadedClips[animKey] = gltf.animations[0];
+          loadedClips[animKey] = retargetClipToModel(gltf.animations[0], currentModel);
           await idbPut(`anim_${animKey}`, arrayBuf);
           setStatus(`🎬 Animación guardada: ${file.name} → [${ANIMATIONS[animKey].label}]`);
           playAnimation(animKey);
