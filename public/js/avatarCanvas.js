@@ -4032,16 +4032,22 @@ window.GDL_HERO_3D = (function () {
   const MODELS = {
     model_a: {
       id: 'model_a',
-      label: 'Guerrero 3D (Modelo A)',
+      label: 'Caballero 3D',
       file: '20261209041336_bec04d8c.glb',
       preview: '612702c9-0463-44ee-8c5b-8d32ff1f2e65.webp'
     },
     model_b: {
       id: 'model_b',
-      label: 'Guerrero 3D (Modelo B)',
+      label: 'Espada y Escudo 3D',
       file: '20261209042329_f710477b.glb',
       preview: 'e5483bc2-527d-4cc7-be52-61ac9b94f181.webp'
     }
+  };
+
+  const GEAR_MODEL_FILE = '20261209042329_f710477b.glb';
+  const EXPRESSION_ASSETS = {
+    primary: '612702c9-0463-44ee-8c5b-8d32ff1f2e65.webp',
+    secondary: 'e5483bc2-527d-4cc7-be52-61ac9b94f181.webp'
   };
 
   const ANIMATIONS = {
@@ -5955,6 +5961,96 @@ window.GDL_HERO_3D = (function () {
     heroShieldPivot = null;
   }
 
+  let loadedGearGlbScene = null;
+  let gearGlbLoadStarted = false;
+
+  function normalizeGearPart(partObj, targetSize) {
+    const wrapper = new THREE.Group();
+    const cloned = partObj.clone(true);
+    const box = new THREE.Box3().setFromObject(cloned);
+    const sz = new THREE.Vector3();
+    const ctr = new THREE.Vector3();
+    box.getSize(sz);
+    box.getCenter(ctr);
+    const maxD = Math.max(sz.x, sz.y, sz.z, 0.001);
+    const s = targetSize / maxD;
+    cloned.scale.setScalar(s);
+    cloned.position.set(-ctr.x * s, -ctr.y * s, -ctr.z * s);
+    wrapper.add(cloned);
+    return wrapper;
+  }
+
+  function extractRealGearParts(gearRoot) {
+    if (!gearRoot || !THREE) return { sword: null, shield: null };
+    const meshes = [];
+    gearRoot.traverse((obj) => {
+      if (obj.isMesh || obj.isSkinnedMesh) meshes.push(obj);
+    });
+    if (meshes.length === 0) return { sword: null, shield: null };
+    if (meshes.length === 1) {
+      // Single combined or standalone weapon/shield mesh: mount as hero sword/gear
+      return { sword: normalizeGearPart(meshes[0], 1.12), shield: null };
+    }
+    let swordMesh = null;
+    let shieldMesh = null;
+    let maxElongation = -1;
+    let minElongation = Infinity;
+    meshes.forEach((m) => {
+      const n = String(m.name || '').toLowerCase();
+      if (/sword|espada|blade|weapon|arma/.test(n)) swordMesh = m;
+      else if (/shield|escudo|buckler|kite/.test(n)) shieldMesh = m;
+    });
+    if (!swordMesh || !shieldMesh) {
+      meshes.forEach((m) => {
+        const b = new THREE.Box3().setFromObject(m);
+        const s = new THREE.Vector3();
+        b.getSize(s);
+        const dims = [s.x, s.y, s.z].sort((a, c) => c - a);
+        const elong = dims[0] / Math.max(dims[1], 0.001);
+        if (!swordMesh && elong > maxElongation) {
+          maxElongation = elong;
+          swordMesh = m;
+        }
+        if (!shieldMesh && m !== swordMesh && elong < minElongation) {
+          minElongation = elong;
+          shieldMesh = m;
+        }
+      });
+    }
+    return {
+      sword: swordMesh ? normalizeGearPart(swordMesh, 1.15) : null,
+      shield: shieldMesh && shieldMesh !== swordMesh ? normalizeGearPart(shieldMesh, 0.78) : null
+    };
+  }
+
+  async function loadGearGlbModel() {
+    if (loadedGearGlbScene || gearGlbLoadStarted || !GLTFLoader) return loadedGearGlbScene;
+    gearGlbLoadStarted = true;
+    try {
+      const cached = await idbGet('gear_sword_shield');
+      let gltf = null;
+      if (cached) {
+        gltf = await parseGlbBuffer(cached);
+      } else {
+        gltf = await fetchGlbFromCandidates(getCandidateUrls(GEAR_MODEL_FILE));
+      }
+      if (gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]))) {
+        loadedGearGlbScene = gltf.scene || gltf.scenes[0];
+        if (currentModel && !isFallbackModel) {
+          const appState =
+            typeof window !== 'undefined' && window.GDL_APP && typeof window.GDL_APP.getState === 'function'
+              ? window.GDL_APP.getState()
+              : null;
+          attachModeledGearToHero(currentModel, appState);
+          setStatus('⚔️ Caballero 3D + Espada y Escudo .GLB integrados');
+        }
+      }
+    } catch (_ignore) {
+      gearGlbLoadStarted = false;
+    }
+    return loadedGearGlbScene;
+  }
+
   function attachModeledGearToHero(model, appState) {
     detachModeledGear();
     if (!THREE || !model || !rootPivot || isFallbackModel) return;
@@ -5972,9 +6068,11 @@ window.GDL_HERO_3D = (function () {
     const w = sz.x > 0.2 ? sz.x : 0.92;
     const d = sz.z > 0.1 ? sz.z : 0.55;
 
-    // 1. Modeled Sword: parent directly to Right Hand bone if rigged, else hand-matched pivot!
+    const realParts = loadedGearGlbScene ? extractRealGearParts(loadedGearGlbScene) : { sword: null, shield: null };
+
+    // 1. Modeled Sword (uses user's real 20261209042329_f710477b.glb when loaded, else sculpted PBR fallback)
     heroSwordPivot = new THREE.Group();
-    const swordMesh = buildModeled3DSword(weaponId);
+    const swordMesh = realParts.sword || buildModeled3DSword(weaponId);
     heroSwordPivot.add(swordMesh);
     if (glbSkeletonBones && glbSkeletonBones.rightHand) {
       const invScale = 1 / Math.max(0.01, model.scale.x || 1);
@@ -5990,9 +6088,9 @@ window.GDL_HERO_3D = (function () {
       rootPivot.add(heroSwordPivot);
     }
 
-    // 2. Modeled Gothic Kite Shield: parent directly to Left Forearm/Hand bone if rigged!
+    // 2. Modeled Gothic Kite Shield (uses user's real 20261209042329_f710477b.glb when loaded, else sculpted PBR fallback)
     heroShieldPivot = new THREE.Group();
-    const shieldMesh = buildModeled3DShield(shieldId);
+    const shieldMesh = realParts.shield || buildModeled3DShield(shieldId);
     heroShieldPivot.add(shieldMesh);
     const shieldBone = glbSkeletonBones && (glbSkeletonBones.leftForeArm || glbSkeletonBones.leftHand);
     if (shieldBone) {
@@ -6185,10 +6283,63 @@ window.GDL_HERO_3D = (function () {
           const gltf = await parseGlbBuffer(buf);
           if (gltf && gltf.animations && gltf.animations.length > 0) {
             loadedClips[k] = retargetClipToModel(gltf.animations[0], currentModel);
+            continue;
           }
         } catch (_ignore) {}
       }
+      // Auto-fetch official combat animation .glb from same-origin assets/models/ (or release)
+      const animSpec = ANIMATIONS[k];
+      if (animSpec && animSpec.file) {
+        try {
+          const gltf = await fetchGlbFromCandidates(getCandidateUrls(animSpec.file));
+          if (gltf && gltf.animations && gltf.animations.length > 0) {
+            loadedClips[k] = retargetClipToModel(gltf.animations[0], currentModel);
+          }
+        } catch (_ignoreNet) {}
+      }
     }
+    // Also auto-load the user's real 3D modeled Sword & Shield GLB
+    loadGearGlbModel();
+  }
+
+  let expressionHudEl = null;
+  const EXPRESSION_MAP = {
+    idle:     { img: EXPRESSION_ASSETS.secondary, pos: '50% 35%', label: 'Guardia',  tone: 'idle' },
+    walk:     { img: EXPRESSION_ASSETS.secondary, pos: '50% 35%', label: 'Marcha',   tone: 'idle' },
+    estocada: { img: EXPRESSION_ASSETS.primary,   pos: '18% 25%', label: '¡Ataque!', tone: 'attack' },
+    giro:     { img: EXPRESSION_ASSETS.primary,   pos: '82% 25%', label: '¡Furia!',  tone: 'super' },
+    derribo:  { img: EXPRESSION_ASSETS.primary,   pos: '18% 78%', label: '¡Impacto!',tone: 'hit' },
+    victory:  { img: EXPRESSION_ASSETS.primary,   pos: '82% 78%', label: '¡Victoria!', tone: 'victory' }
+  };
+
+  function ensureBattleExpressionHud() {
+    if (typeof document === 'undefined' || !containerEl) return null;
+    let el = containerEl.querySelector('.hero-expression-hud');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'hero-expression-hud';
+      el.setAttribute('data-tone', 'idle');
+      el.innerHTML = `<div class="hero-expression-face"></div><span class="hero-expression-tag">Guardia</span>`;
+      containerEl.appendChild(el);
+    }
+    expressionHudEl = el;
+    return el;
+  }
+
+  function updateBattleExpression(animId) {
+    const hud = ensureBattleExpressionHud();
+    if (!hud) return;
+    const cfg = EXPRESSION_MAP[animId] || EXPRESSION_MAP.idle;
+    const faceEl = hud.querySelector('.hero-expression-face');
+    const tagEl = hud.querySelector('.hero-expression-tag');
+    const url = `assets/models/${encodeURIComponent(cfg.img)}`;
+    hud.setAttribute('data-tone', cfg.tone);
+    hud.classList.toggle('is-combat', stageMode === 'combat');
+    if (faceEl) {
+      faceEl.style.backgroundImage = `url("${url}")`;
+      faceEl.style.backgroundPosition = cfg.pos;
+    }
+    if (tagEl) tagEl.textContent = cfg.label;
   }
 
   async function loadModelById(modelId) {
@@ -6281,6 +6432,12 @@ window.GDL_HERO_3D = (function () {
             if (obj.isMesh || obj.isSkinnedMesh) hasMesh = true;
           });
         }
+        const isGearFile =
+          lower.includes('f710477b') ||
+          lower.includes('sword') ||
+          lower.includes('espada') ||
+          lower.includes('shield') ||
+          lower.includes('escudo');
         const isAnimFile =
           lower.includes('spinning') ||
           lower.includes('lunging') ||
@@ -6291,7 +6448,18 @@ window.GDL_HERO_3D = (function () {
           lower.includes('idle') ||
           (!hasMesh && gltf.animations && gltf.animations.length > 0);
 
-        if (isAnimFile && gltf.animations && gltf.animations.length > 0 && currentModel) {
+        if (isGearFile && gltf.scene) {
+          loadedGearGlbScene = gltf.scene;
+          await idbPut('gear_sword_shield', arrayBuf);
+          if (currentModel && !isFallbackModel) {
+            const appState =
+              typeof window !== 'undefined' && window.GDL_APP && typeof window.GDL_APP.getState === 'function'
+                ? window.GDL_APP.getState()
+                : null;
+            attachModeledGearToHero(currentModel, appState);
+          }
+          setStatus(`⚔️ Espada y Escudo .GLB acoplados: ${file.name}`);
+        } else if (isAnimFile && gltf.animations && gltf.animations.length > 0 && currentModel) {
           const animKey = lower.includes('spinning')
             ? 'giro'
             : lower.includes('lunging')
@@ -6322,6 +6490,7 @@ window.GDL_HERO_3D = (function () {
     const spec = ANIMATIONS[animId] || ANIMATIONS.idle;
     activeAnimId = spec.id;
     animElapsed = 0;
+    updateBattleExpression(activeAnimId);
 
     if (typeof document !== 'undefined') {
       const bar = document.getElementById('hero-3d-studio-bar');

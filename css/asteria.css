@@ -4219,5 +4219,79 @@ canvas.inv-icon-img {
   color: var(--text-muted);
 }
 
+/* Reactive Battle Facial Expression Portrait HUD (uses user's .webp gesture sheets) */
+.hero-expression-hud {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 16;
+  width: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: rgba(12, 9, 7, 0.88);
+  border: 1.5px solid rgba(212, 168, 67, 0.72);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.85), 0 0 10px rgba(212, 168, 67, 0.25);
+  pointer-events: none;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hero-expression-hud.is-combat {
+  width: 66px;
+}
+
+.hero-expression-face {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 5px;
+  background-color: #16110d;
+  background-size: 210%;
+  background-repeat: no-repeat;
+  background-position: 50% 35%;
+  transition: background-position 0.16s ease, transform 0.16s ease;
+}
+
+.hero-expression-hud[data-tone="idle"] .hero-expression-face {
+  background-size: cover;
+}
+
+.hero-expression-hud[data-tone="attack"] {
+  border-color: #f4d068;
+  box-shadow: 0 0 14px rgba(244, 208, 104, 0.65);
+  transform: scale(1.06);
+}
+
+.hero-expression-hud[data-tone="super"] {
+  border-color: #ff9f1c;
+  box-shadow: 0 0 18px rgba(255, 136, 0, 0.78);
+  transform: scale(1.1);
+}
+
+.hero-expression-hud[data-tone="hit"] {
+  border-color: #ef4444;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.78);
+  transform: translateX(-3px) rotate(-3deg);
+}
+
+.hero-expression-hud[data-tone="victory"] {
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(253, 224, 71, 0.75);
+  transform: scale(1.08);
+}
+
+.hero-expression-tag {
+  font-family: var(--font-display);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f4d068;
+  text-transform: uppercase;
+  line-height: 1.1;
+  text-shadow: 0 1px 2px #000;
+}
+
 
 
