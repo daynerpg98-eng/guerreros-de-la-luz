@@ -1,0 +1,111 @@
+name: Build Android APK (Godot 4.3)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "godot/**"
+      - ".github/workflows/build-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "android-apk-build"
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.3-stable"
+  GODOT_TEMPLATE_DIR: "4.3.stable"
+
+jobs:
+  build-android:
+    name: Export Signed Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Download & Install Godot 4.3-stable + Export Templates
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/godot "$HOME/.local/share/godot/export_templates"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot/godot.zip
+          unzip -q /tmp/godot/godot.zip -d /tmp/godot
+          chmod +x "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
+          sudo ln -sf "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/godot/templates.tpz
+          unzip -q /tmp/godot/templates.tpz -d /tmp/godot/tpl
+          mv /tmp/godot/tpl/templates "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          godot --version
+
+      - name: Configure Android SDK & Debug Keystore for Godot 4.3
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android" "$HOME/.config/godot" builds
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -keyalg RSA -genkeypair \
+              -alias androiddebugkey \
+              -keypass android \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -dname "CN=Guerreros de la LUZ,O=Asteria,C=CO" \
+              -validity 9999 \
+              -deststoretype pkcs12
+          fi
+
+          SDK_PATH="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "Using JAVA_HOME=$JAVA_HOME"
+          echo "Using ANDROID_SDK=$SDK_PATH"
+
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${SDK_PATH}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import Godot Resources (Textures, Shaders & JSON)
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import --quit || true
+          ls -la godot/.godot/imported | head -n 20
+
+      - name: Export Android APK
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --export-debug "Android" ../builds/guerreros_de_la_luz.apk
+          ls -lh builds/guerreros_de_la_luz.apk
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: guerreros-de-la-luz-android-apk
+          path: builds/guerreros_de_la_luz.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release (android-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="android-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" builds/guerreros_de_la_luz.apk --clobber
+          else
+            gh release create "$TAG" builds/guerreros_de_la_luz.apk \
+              --title "Guerreros de la LUZ — Android APK (Godot 4.3)" \
+              --notes "Descarga e instala \`guerreros_de_la_luz.apk\` directamente en tu teléfono Android (Android 7.0+ / ARM64 y ARMv7). Compilado automáticamente con Godot 4.3."
+          fi
