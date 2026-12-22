@@ -450,7 +450,7 @@ func _rebuild_inspector() -> void:
 	_inspector_box.add_child(btn_row)
 
 	var slot := str(it.get("slot", ""))
-	if qty > 0 and slot not in ["material", "tool", "key", "rune", "crystal"]:
+	if qty > 0 and not (slot in ["material", "tool", "key", "rune", "crystal"]):
 		var use_b := Button.new()
 		use_b.text = "ABRIR COFRE" if slot == "chest" else ("USAR" if slot == "consumable" else "EQUIPAR")
 		use_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
