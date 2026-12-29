@@ -41,6 +41,8 @@ func _ready() -> void:
 
 	_on_state_changed()
 	_switch_view("location")
+	if GameState.save_locked or GameState.recovered_backup:
+		_show_save_status.call_deferred()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -163,6 +165,12 @@ func _build_shell() -> void:
 	heal_btn.add_theme_font_size_override("font_size", 10)
 	heal_btn.pressed.connect(func(): GameState.cure_injury())
 	util_row.add_child(heal_btn)
+
+	var copies_btn := Button.new()
+	copies_btn.text = "COPIAS"
+	SkeuoTheme.style_button(copies_btn, "bronze", 30)
+	copies_btn.pressed.connect(_open_backup_dialog)
+	util_row.add_child(copies_btn)
 
 	# RIGHT 3D LIQUID CRYSTAL ORB: MANA (SAPPHIRE)
 	_mp_orb = LiquidOrb.new()
@@ -322,3 +330,68 @@ func _show_toast(text: String, color: Color) -> void:
 	_toast_tween.tween_interval(2.6)
 	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.55)
 	_toast_tween.tween_callback(func(): _toast_panel.visible = false)
+
+func _show_save_status() -> void:
+	var d := AcceptDialog.new()
+	d.title = "Estado de la partida"
+	d.dialog_autowrap = true
+	if GameState.save_locked:
+		d.dialog_text = "No se pudo leer la partida anterior. No se borró. El guardado automático está bloqueado hasta restaurar una copia válida desde COPIAS."
+	else:
+		d.dialog_text = "Se recuperó la última copia válida disponible. Comprueba tu progreso y guarda una copia externa desde COPIAS."
+	add_child(d)
+	d.confirmed.connect(d.queue_free)
+	d.canceled.connect(d.queue_free)
+	d.popup_centered(Vector2i(720, 220))
+
+func _open_backup_dialog() -> void:
+	if not GameState.combat.is_empty():
+		_show_toast("Termina el combate antes de gestionar las copias.", Color.ORANGE)
+		return
+	var d := AcceptDialog.new()
+	d.title = "Copias de seguridad"
+	d.dialog_autowrap = true
+	d.dialog_text = "Copia tu partida y guárdala en un archivo privado fuera del juego. Para restaurarla, copia previamente el JSON completo desde ese archivo. No compartas el contenido."
+	add_child(d)
+	d.get_ok_button().text = "Cerrar"
+	d.add_button("Copiar JSON", true, "export")
+	d.add_button("Restaurar JSON copiado", true, "import")
+	d.custom_action.connect(func(action):
+		if action == "export":
+			var raw := GameState.export_backup_json()
+			if raw.is_empty():
+				d.dialog_text = "No hay partida segura para exportar."
+			else:
+				DisplayServer.clipboard_set(raw)
+				d.dialog_text = "JSON copiado. Pégalo en un archivo seguro fuera del juego antes de continuar."
+		elif action == "import":
+			var raw := DisplayServer.clipboard_get()
+			var p := GameState.validate_save_json(raw)
+			if p.is_empty():
+				d.dialog_text = "El JSON copiado no es una partida Android válida."
+			else:
+				d.hide()
+				d.queue_free()
+				_confirm_restore.call_deferred(raw, p)
+	)
+	d.confirmed.connect(d.queue_free)
+	d.canceled.connect(d.queue_free)
+	d.popup_centered(Vector2i(760, 240))
+
+func _confirm_restore(raw: String, p: Dictionary) -> void:
+	var d := ConfirmationDialog.new()
+	d.title = "Confirmar restauración"
+	d.dialog_autowrap = true
+	d.dialog_text = "¿Reemplazar la partida actual por %s, nivel %d?" % [str(p.hero.name), int(p.hero.level)]
+	add_child(d)
+	d.get_ok_button().text = "Restaurar"
+	d.confirmed.connect(func():
+		if GameState.import_backup_json(raw):
+			_switch_view("location")
+			_show_toast("Partida restaurada. Cierra y abre para verificarla.", Color.GREEN)
+		else:
+			_show_toast("No se pudo restaurar. Conserva tu copia.", Color.ORANGE)
+		d.queue_free()
+	)
+	d.canceled.connect(d.queue_free)
+	d.popup_centered(Vector2i(720, 200))
