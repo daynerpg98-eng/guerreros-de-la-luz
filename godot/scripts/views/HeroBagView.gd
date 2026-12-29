@@ -250,7 +250,7 @@ func refresh() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		SkeuoTheme.style_button(b, "active" if str(h.get("faction")) == fid else "bronze", 34)
 		b.add_theme_font_size_override("font_size", 11)
-		var captured := fid
+		var captured: String = fid
 		b.pressed.connect(func(): GameState.set_faction(captured))
 		_faction_row.add_child(b)
 
@@ -262,7 +262,7 @@ func refresh() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		SkeuoTheme.style_button(b, "active" if str(h.get("combatStyle")) == sid else "bronze", 34)
 		b.add_theme_font_size_override("font_size", 10)
-		var captured := sid
+		var captured: String = sid
 		b.pressed.connect(func(): GameState.set_combat_style(captured))
 		_style_row.add_child(b)
 
