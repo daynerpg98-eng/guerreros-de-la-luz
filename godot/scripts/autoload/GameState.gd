@@ -133,26 +133,107 @@ func _deep_merge(target: Dictionary, source: Dictionary) -> Dictionary:
 			out[k] = source[k]
 	return out
 
-func load_game() -> void:
-	var defaults := create_default_state()
+var save_locked := false
+var recovered_backup := false
+const BACKUP_PATH := SAVE_PATH + ".bak"
+
+func _shape_ok(expected: Variant, actual: Variant) -> bool:
+	if expected == null:
+		return actual == null or typeof(actual) == TYPE_DICTIONARY
+	if typeof(expected) == TYPE_INT or typeof(expected) == TYPE_FLOAT:
+		return typeof(actual) == TYPE_INT or typeof(actual) == TYPE_FLOAT
+	if typeof(expected) != typeof(actual):
+		return false
+	if typeof(expected) == TYPE_DICTIONARY:
+		for k in expected:
+			if not actual.has(k) or not _shape_ok(expected[k], actual[k]):
+				return false
+	return true
+
+func validate_save_json(raw: String) -> Dictionary:
+	if raw.length() > 10000000:
+		return {}
+	var p: Variant = JSON.parse_string(raw)
+	if typeof(p) != TYPE_DICTIONARY or not _shape_ok(create_default_state(), p):
+		return {}
+	if int(p.version) != 3 or int(p.hero.level) < 1 or int(p.hero.xpNext) < 1:
+		return {}
+	for item in p.inventory:
+		if typeof(item) != TYPE_DICTIONARY or typeof(item.get("itemId")) != TYPE_STRING or not (typeof(item.get("qty")) in [TYPE_INT, TYPE_FLOAT]) or int(item.qty) < 1:
+			return {}
+	return p
+
+func _read_valid(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	return validate_save_json(FileAccess.get_file_as_string(path))
+
+func _write_checked(path: String, raw: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(raw)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	return err == OK and FileAccess.get_file_as_string(path) == raw
+
+func _commit_save(candidate: Dictionary) -> bool:
+	var raw := JSON.stringify(candidate)
+	if validate_save_json(raw).is_empty() or not _write_checked(SAVE_PATH + ".tmp", raw):
+		return false
 	if FileAccess.file_exists(SAVE_PATH):
-		var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-		if f != null:
-			var parsed = JSON.parse_string(f.get_as_text())
-			f.close()
-			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("hero"):
-				state = _deep_merge(defaults, parsed)
-				recalc_vitals(false)
-				return
-	state = defaults
+		var old := FileAccess.get_file_as_string(SAVE_PATH)
+		if not validate_save_json(old).is_empty():
+			if not _write_checked(BACKUP_PATH + ".tmp", old):
+				return false
+			if DirAccess.rename_absolute(BACKUP_PATH + ".tmp", BACKUP_PATH) != OK:
+				return false
+		else:
+			# Retain even malformed bytes before replacing the primary.
+			var quarantine := SAVE_PATH + ".corrupt-" + str(Time.get_unix_time_from_system()) + "-" + str(Time.get_ticks_usec())
+			if FileAccess.file_exists(quarantine) or DirAccess.copy_absolute(SAVE_PATH, quarantine) != OK:
+				return false
+	return DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH) == OK
+
+func load_game() -> void:
+	var p := _read_valid(SAVE_PATH)
+	if p.is_empty():
+		p = _read_valid(BACKUP_PATH)
+		recovered_backup = not p.is_empty()
+	if not p.is_empty():
+		state = _deep_merge(create_default_state(), p)
+		recalc_vitals(false)
+		return
+	state = create_default_state()
 	recalc_vitals(true)
+	if FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(BACKUP_PATH):
+		save_locked = true
+		return
 	save_game()
 
 func save_game() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(state))
-		f.close()
+	if save_locked or not _commit_save(state):
+		push_warning("No se pudo guardar la partida; se conservó la copia anterior.")
+
+func export_backup_json() -> String:
+	return "" if save_locked or not combat.is_empty() else JSON.stringify(state)
+
+func import_backup_json(raw: String) -> bool:
+	if not combat.is_empty():
+		return false
+	var p := validate_save_json(raw)
+	if p.is_empty():
+		return false
+	var next := _deep_merge(create_default_state(), p)
+	if not _commit_save(next):
+		return false
+	state = next
+	save_locked = false
+	recovered_backup = false
+	recalc_vitals(false)
+	state_changed.emit()
+	return true
 
 func reset_game() -> void:
 	combat = {}
